@@ -30,6 +30,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(404, "not found")
         length = self.headers.get("Content-Length", "")
         if not length.isdigit() or int(length) > MAX_BODY:
+            # Discard a bounded amount first, or the sender may see a reset
+            # connection instead of this reply.
+            if length.isdigit():
+                self.rfile.read(min(int(length), 4 * MAX_BODY))
+            self.close_connection = True
             return self._reply(413, "body too large or missing")
         body = self.rfile.read(int(length))
         try:
