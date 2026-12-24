@@ -11,7 +11,7 @@ CineTrack 3D is a cinema booking and theatre management platform built with Pyth
 | Role | Needs |
 |---|---|
 | Customer | Find films and theatres, choose seats, pay, get a ticket, cancel |
-| Theatre owner | Add and view booking records, see collection and customers per film, manage shows, prices, seats, cancellations and entry for their own theatres |
+| Theatre owner | Watch bookings arrive, see collection and customers per film, add and view booking records, manage shows, prices, offers, seats, cancellations and entry for their own theatres |
 | Super Admin | Everything, plus theatres, films, staff access and the booking register |
 
 **Mandatory features:** add records, view records, total tickets, most booked movie, movie-wise ticket count, and box-office collection per movie.
@@ -41,7 +41,8 @@ Logic is in `services/`, separate from both interfaces. The customer portal is o
 | `booking` | Availability, holds, pricing, orders |
 | `gateways`, `payments` | Razorpay, verification, confirmation, refunds, webhooks |
 | `tickets` | QR, PDF, check-in |
-| `analytics`, `models/forecast` | Reports, price suggestions, forecasting |
+| `analytics`, `models/forecast` | Live dashboard, reports, price suggestions, forecasting |
+| `sample` | Marked sample sales that can be loaded and removed |
 
 ## 4. Testing
 

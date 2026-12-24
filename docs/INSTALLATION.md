@@ -50,7 +50,9 @@ The server accepts connections from this computer only. To test on your own netw
 | Problem | Fix |
 |---|---|
 | "Payments are not set up" at checkout | Add Razorpay test keys or enable the simulator in `.env`, then restart |
-| "Theatre owner" login is refused | The account is a customer. A Super Admin can make it an owner in **Theatre and Screens**. To add a Super Admin, run `python manage.py create-admin` |
+| An account opens the films, not the owner console | It is a customer account. Use **Register your theatre** in the footer to open a theatre with it, or let a Super Admin assign one in **Theatre and Screens**. To add a Super Admin, run `python manage.py create-admin` |
 | You changed `SUPERADMIN_PASSWORD` and it has no effect | It is used only to create the first administrator. Change it in Profile |
+| The dashboard graphs are nearly empty | Press **Load sample sales** on the dashboard. It works for the theatres marked Demo |
+| A trailer says it is still loading | It streams from YouTube, so it depends on the connection. **Open on YouTube** plays it there |
 | 3D is slow | The hall lowers its resolution on weak GPUs. Check that hardware acceleration is on in the browser. The 2D plan always works |
 | Start again with an empty database | Stop the app, back up, delete `database/theatre.db*`, run `init` |

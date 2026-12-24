@@ -24,6 +24,15 @@ For online bookings it is the ticket price paid after any discount. For counter 
 **6b. How does an owner see only their own theatre?**
 `theatre_admins` links users to theatres. Each query filters by the theatre ids that the database returns for that user, not by anything the browser sends.
 
+**6c. How does a customer's booking appear on the owner's screen?**
+Both sides read one database. A part of the dashboard refreshes itself every three seconds. When the number or state of bookings has changed, the whole page is redrawn.
+
+**6d. How do customers and owners share one login?**
+The login only proves who you are. Python then reads the role from the database and opens the films or the console. Every owner function checks the role and the theatre again.
+
+**6e. Are the numbers on the dashboard real?**
+They are always counted from the database. For a demonstration an owner can load sample sales. These are marked in the database and by name, they can be removed with one click, and the forecast never learns from them.
+
 **7. How do you prevent double booking?**
 Three layers: a primary key on the seat hold, `BEGIN IMMEDIATE` transactions, and a unique index that allows one confirmed sale per seat and show. A test has 20 threads compete for one seat, and exactly one wins.
 

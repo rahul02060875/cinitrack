@@ -1,6 +1,6 @@
 # Database schema
 
-SQLite file: `database/theatre.db`. Definition: the files in `database/migrations/`. To change the schema, add the next number, such as `003_name.sql`. `manage.py init` applies each file once and records it in `schema_migrations`.
+SQLite file: `database/theatre.db`. Definition: the files in `database/migrations/`. To change the schema, add the next number, such as `005_name.sql`. `manage.py init` applies each file once and records it in `schema_migrations`.
 
 Amounts are integer paise. Instants are UTC epoch seconds. Dates are ISO text in Indian time.
 
@@ -26,7 +26,9 @@ A theatre owner's own booking records are counter sales. `counter_sales` stores 
 CREATE TABLE counter_sales (
     booking_id   INTEGER PRIMARY KEY REFERENCES bookings(booking_id) ON DELETE CASCADE,
     theatre_id   INTEGER NOT NULL REFERENCES theatres(theatre_id),
-    ticket_price INTEGER NOT NULL CHECK (ticket_price > 0)
+    ticket_price INTEGER NOT NULL CHECK (ticket_price > 0),
+    is_demo      INTEGER NOT NULL DEFAULT 0,
+    sold_at      INTEGER NOT NULL DEFAULT 0
 );
 ```
 
@@ -39,6 +41,10 @@ The view `booking_sales` joins online and counter sales. Box-office collection i
 | Cancelled | Not counted |
 
 Customers are counted once per film. Online customers are matched by account, and counter customers by name, so two people with the same name count as one.
+
+### Sample sales
+
+`is_demo` is 1 on the rows that **Load sample sales** creates in `booking_details`, `counter_sales`, `shows` and `offers`. **Remove sample sales** deletes exactly those rows and the `bookings` rows that belong to them. An offer that a real customer used is kept for their receipt and switched off.
 
 ## ER diagram
 
@@ -59,6 +65,7 @@ erDiagram
   users ||--o{ booking_details : places
   shows ||--o{ booking_details : for
   offers ||--o{ booking_details : discounts
+  theatres |o--o{ offers : "makes, or none for all"
   bookings ||--o| booking_details : "detailed by"
   bookings ||--o| counter_sales : "sold at counter"
   theatres ||--o{ counter_sales : sells
@@ -121,7 +128,8 @@ erDiagram
 | `shows`, `show_prices` | Schedule and price per category | Triggers reject overlapping shows. Price above zero |
 | `price_suggestions` | Pricing ideas awaiting a decision | One pending suggestion per show |
 | `seat_reservations` | Five-minute holds | Primary key `(show_id, seat_id)` |
-| `offers`, `food_items` | Discounts and menu | Range checks |
+| `offers` | Discounts, for one theatre or for all (`theatre_id` empty) | Code is the primary key. Range checks |
+| `food_items` | Menu with pictures | Price above zero |
 | `booking_details` | The order and its price breakdown | Total must equal its parts. A confirmed order must have a `booking_id` |
 | `booking_seats`, `booking_food` | Order lines, with the price paid | One confirmed sale per seat and show |
 | `payments` | Gateway orders and results | Order id and payment id unique |

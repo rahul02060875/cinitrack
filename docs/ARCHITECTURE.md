@@ -39,6 +39,10 @@ Streamlit reruns `app.py` from the top on every interaction.
 
 The seat page also polls every seven seconds, which is how one customer sees another's seats change.
 
+## How a booking reaches the owner
+
+The dashboard's **Live bookings** list is a Streamlit fragment that runs every three seconds. It draws the newest bookings, then compares `analytics.pulse`, a cheap fingerprint of the theatre's sales, with the previous one. Only when it differs is the whole page redrawn, so the totals and graphs follow. In the other sections the same check shows a notice and leaves the page alone, because the owner may be filling in a form.
+
 ## Data flow
 
 ### Level 0
@@ -129,6 +133,8 @@ The hall is built once in Blender and drawn live in the browser.
 
 What stays live: the seat colour (from the database), folded or open cushions, the picture or trailer on the screen, the reflections, the lights and the camera. Seats are drawn with instanced meshes, so a full hall needs only a few draw calls. A raycaster finds the clicked seat. On a weak GPU the hall lowers its resolution.
 
+**The trailer on the screen** (`frontend/js/hall/reel.js`). A web page cannot copy a YouTube video into a 3D picture. So the player sits behind the 3D canvas, follows the camera, and shows through a hole where the screen is. It is fetched when the hall opens and waits, so that Play starts it quickly. Until the film arrives, the screen shows a turning clock hand.
+
 Halls of 10 × 12, 8 × 10 and 12 × 16 seats have their own models. Any other size stretches the nearest one and draws plain steps. To light another size properly, build the seats once and then the hall:
 
 ```
@@ -144,6 +150,7 @@ Then add `[9, 14]` to `SIZES` in `frontend/js/hall/room.js`. `<textures>` is a f
 |---|---|
 | Stolen passwords | Argon2id hashes. Five login attempts per 15 minutes |
 | Session theft | Random 256-bit token, stored only as a hash, 12-hour life, `SameSite=Strict` |
+| A customer registering a theatre to get more access | The account gains that one new theatre only. Five attempts a day. A Super Admin can hide the theatre |
 | A customer calling owner functions, or an owner opening another theatre | Each owner service re-reads the role and theatre list from the database |
 | SQL injection | Parameterised queries |
 | Script injection | The `html` template escapes every value |
