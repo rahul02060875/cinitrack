@@ -1,22 +1,19 @@
-"""Console for theatre owners and Super Admins: access check, navigation and routing."""
+"""Console for theatre owners and Super Admins: access check, look, navigation and routing."""
+from html import escape
+from pathlib import Path
+
 import streamlit as st
 
-from admin import analytics, bookings, dashboard, payments, programme, venues
+from admin import analytics, bookings, dashboard, offers, payments, programme, venues
+from admin.shared import drawing
 from services import auth, catalogue
 from services.errors import AccessDenied
 
-SECTIONS = {"Dashboard": dashboard, "Movies and Shows": programme, "Theatre and Screens": venues, "Bookings": bookings,
+SECTIONS = {"Dashboard": dashboard, "Movies and Shows": programme, "Offers": offers, "Theatre and Screens": venues, "Bookings": bookings,
             "Payments and Refunds": payments, "Analytics": analytics}
-CSS = """<style>
-/* Again here: the theme asks for the font before the first visitor's page has made it available. */
-@font-face {font-family:"Anek Latin"; font-weight:100 800; src:url("component/components.cinetrack_ui.cinetrack_ui/vendor/fonts/anek-latin.woff2")}
-header[data-testid="stHeader"], footer {display:none}
-.stMainBlockContainer {padding-top:1.6rem; max-width:1280px}
-[data-testid="stMetric"] {background:#0f2a26; padding:16px 18px; border-radius:12px; border-top:2px solid #ffb52e}
-[data-testid="stMetricValue"] {font-variation-settings:"wdth" 110; font-weight:650}
-[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {color:#1b1204 !important; font-weight:650}
-h1 {font-size:2.1rem !important; padding:0 !important; font-variation-settings:"wdth" 118; font-weight:750 !important}
-</style>"""
+CSS = Path(__file__).with_name("console.css")
+MARK = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 34" fill="#ffb52e"><path d="M2 3h36v4H2z"/><path d="M4 7h13C17 18 13 27 4 32z"/>'
+        '<path d="M36 7H23c0 11 4 20 13 25z"/></svg>')
 
 
 def _keep_signed_in(state):
@@ -28,6 +25,12 @@ def _keep_signed_in(state):
                 "SameSite=Strict'</script>", unsafe_allow_javascript=True)
 
 
+@st.fragment(run_every="6s")
+def _watch(theatre_ids):
+    """Outside the dashboard a new booking is announced, but the page is left alone: somebody may be typing."""
+    dashboard.watch(theatre_ids, redraw=False)
+
+
 def run(state):
     try:
         actor = auth.require_admin(state.user)          # role re-read from the database
@@ -35,13 +38,15 @@ def run(state):
     except AccessDenied:
         state.page = "home"
         st.rerun()
-    st.html(CSS)
+    st.query_params.from_dict({"page": "admin"})        # so that a refresh stays here
+    state.last_url = {"page": "admin"}
+    st.html(f"<style>{CSS.read_text(encoding='utf-8')}</style>")
     _keep_signed_in(state)
-    left, middle, right = st.columns([6, 2, 1.2], vertical_alignment="center")
     names = [t["name"] for t in catalogue.managed_theatres(actor)]
-    left.title("CineTrack administration" if actor["role"] == "super_admin" else names[0] if len(names) == 1 else "My theatres")
-    middle.caption(f"{actor['full_name']} · {auth.ROLE_NAMES[actor['role']]}")
-    if right.button("Exit", width="stretch", help="Back to the customer site"):
+    title = "CineTrack administration" if actor["role"] == "super_admin" else names[0] if len(names) == 1 else "Your theatres"
+    left, right = st.columns([6, 1.5], vertical_alignment="center")
+    left.html(f'<div class="ct-top">{drawing(MARK, "ct-mark")}<div><h1>{escape(title)}</h1><p>{escape(actor["full_name"])}, {auth.ROLE_NAMES[actor["role"]]}</p></div></div>')
+    if right.button("Book tickets", width="stretch", icon=":material/arrow_back:", help="Back to the customer site. You stay logged in."):
         state.page, state.params = "home", {}
         st.rerun()
     section = st.segmented_control("Section", list(SECTIONS), default="Dashboard", key="admin_section",
@@ -49,7 +54,11 @@ def run(state):
     message = state.pop("admin_message", None)
     if message:
         st.success(message)
+    if state.get("admin_toast"):
+        st.toast(state.pop("admin_toast"), icon=":material/confirmation_number:")
     if not theatre_ids and actor["role"] != "super_admin":
-        st.info("No theatre is assigned to you yet. Ask a Super Admin.")
+        st.info("No theatre is linked to this account any more. Ask a Super Admin.")
         return
+    if section != "Dashboard" and theatre_ids:
+        _watch(theatre_ids)
     SECTIONS[section].render(actor, theatre_ids)

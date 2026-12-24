@@ -31,6 +31,18 @@ def _without_catalogue(films):
     return [f for f in films if f["tmdb_id"] not in known]
 
 
+def _row_views(rows=10, per_row=12, number=7):
+    """What a middle seat of each row sees, for the hall that was filmed for the home page (frontend/img/rows)."""
+    room = layout.room(rows, per_row)
+    views = []
+    for r in range(rows):
+        x, floor, z = layout.seat_position(r, number, per_row)
+        angles = layout.viewing_angles(r, number, room)
+        views.append({"label": chr(65 + r), "x": x, "z": z, "eye": floor + room["eye_height"], "distance": angles["distance"],
+                      "vertical": angles["vertical"], "score": layout.view_score(r, number, room)})
+    return {"room": room, "rows": views}
+
+
 def _home(params, state):
     films = catalogue.list_movies(state.city)
     now_showing = [m for m in films if m["bookable"]]
@@ -38,7 +50,7 @@ def _home(params, state):
     sold = sorted((m for m in films if m["sold_week"]), key=lambda m: -m["sold_week"])
     if sold:
         trending = {"title": "Trending this week", "films": [
-            {**m, "note": f"{m['sold_week']} tickets booked"} for m in sold[:6]]}
+            {**m, "note": f"{m['sold_week']:,} tickets booked" + (", with sample sales" if m["sold_samples"] else "")} for m in sold[:6]]}
     elif trending_tmdb:
         trending = {"title": "Trending on TMDB", "films": [
             {**m, "note": m["language"]} for m in trending_tmdb[:6]]}
@@ -63,7 +75,7 @@ def _home(params, state):
         "theatres": [{k: t[k] for k in ("theatre_id", "name", "locality", "distance_km", "formats", "min_price", "is_sample")}
                      for t in theatres[:6]],
         "near": "you" if state.location else "the centre",
-        "offers": booking.list_offers(), "next_show": next_show, "favourites": _favourites(state, "movie")}
+        "offers": booking.list_offers(city=state.city), "next_show": next_show, "rows": _row_views(), "favourites": _favourites(state, "movie")}
 
 
 def _movies(params, state):
@@ -102,8 +114,7 @@ def _theatres(params, state):
 def _access(params, state):
     films = [{k: m[k] for k in ("title", "title_local", "language", "poster", "art", "accent")}
              for m in catalogue.list_movies() if m["poster"]]
-    return {"films": films[:12], "error": state.form_error, "sent": state.reset_email,
-            "as_owner": params.get("as") == "owner"}
+    return {"films": films[:12], "error": state.form_error, "sent": state.reset_email}
 
 
 def _seats(params, state):
@@ -119,7 +130,7 @@ def _seats(params, state):
         seat.update(x=round(x, 3), y=round(y, 3), z=round(z, 3),
                     score=layout.view_score(seat["row"], seat["number"], room),
                     **{k: round(v, 1) for k, v in angles.items()})
-    return {"show": show, "room": room, "seats": seats,
+    return {"show": show, "room": room, "seats": seats, "samples": booking.has_samples(show["show_id"]),
             "expires_at": booking.lock_state(show["show_id"], user_id)["expires_at"] if user_id else None}
 
 
@@ -144,7 +155,7 @@ def _checkout(params, state):
             raise
         cart["offer"] = None            # the offer stopped applying; keep the seats
         quote = booking.quote(show["show_id"], state.user["user_id"], cart["food"])
-    return {"show": show, "quote": quote, "offers": booking.list_offers(),
+    return {"show": show, "quote": quote, "offers": booking.list_offers(theatre_id=show["theatre_id"]),
             "payment": state.payment is not None}
 
 
@@ -173,6 +184,6 @@ def _account(params, state):
 
 _BUILDERS = {
     "home": _home, "movies": _movies, "movie": _movie, "tmdb": _tmdb_film, "theatres": _theatres,
-    "login": _access, "register": _access, "reset": _access, "seats": _seats, "food": _food,
+    "login": _access, "register": _access, "partner": _access, "reset": _access, "seats": _seats, "food": _food,
     "checkout": _checkout, "confirmation": _confirmation, "account": _account}
 PAGES = set(_BUILDERS)

@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from admin.shared import attempt, csv_button, paise
+from admin.shared import attempt, csv_button, paise, tidy
 from services import analytics, booking, catalogue, payments, tickets
 from services.errors import AppError
 
@@ -32,7 +32,9 @@ def _register(actor, theatre_ids):
     if not rows:
         st.info("No booking records yet.")
         return
-    st.dataframe(pd.DataFrame(rows), hide_index=True, height=min(380, 38 + 35 * len(rows)), column_config={
+    find = st.text_input("Find a customer or film", key="find_record").lower()
+    rows = [r for r in rows if find in f"{r['customer_name']} {r['movie_name']}".lower()]
+    st.dataframe(pd.DataFrame(rows, columns=["booking_id", "customer_name", "movie_name", "show_date", "ticket_count"]), hide_index=True, height=min(380, 38 + 35 * max(1, len(rows))), column_config={
         "booking_id": "Booking ID", "customer_name": "Customer name", "movie_name": "Movie name", "show_date": "Show date",
         "ticket_count": "Ticket count"})
     csv_button(rows, "booking-records")
@@ -46,7 +48,7 @@ def _orders(theatre_ids):
     find = st.text_input("Find by reference, customer or film").lower()
     table = [{"Reference": r["reference"], "Customer": r["customer_name"], "Film": r["title"], "Theatre": r["theatre_name"],
               "Show": f"{r['show_date']} {r['show_time']}", "Seats": r["seat_labels"], "Paid": paise(r["total"]),
-              "Status": r["status"].replace("_", " "), "Payment": r["provider"], "Refund": r["refund_status"] or "",
+              "Status": tidy(r["status"]), "Payment": tidy(r["provider"]), "Refund": tidy(r["refund_status"]),
               "Entered": "Yes" if r["checked_in_at"] else ""} for r in rows
              if find in f"{r['reference']} {r['customer_name']} {r['title']}".lower()]
     st.dataframe(pd.DataFrame(table), hide_index=True, height=420)

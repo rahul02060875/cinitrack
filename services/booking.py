@@ -122,14 +122,22 @@ def recommend_seats(show_id, user_id, size, budget=None, category=None, accessib
     return note
 
 
+def has_samples(show_id):
+    """True when some booked seats of this show are sample sales, so that the page can say so."""
+    return bool(one("SELECT 1 FROM booking_details WHERE show_id=? AND is_demo=1 AND status='confirmed' LIMIT 1", (show_id,)))
+
+
 # --- pricing ---------------------------------------------------------------
 def _percent(amount, rate):
     return (amount * rate + 50) // 100       # rounds half up, integers only
 
 
-def list_offers():
-    return query("SELECT code, title, description, percent, max_discount, min_tickets "
-                 "FROM offers WHERE is_active=1 ORDER BY code")
+def list_offers(city=None, theatre_id=None):
+    """Offers for every theatre, plus those of the theatres in `city` or of one theatre."""
+    return query("""SELECT o.code, o.title, o.description, o.percent, o.max_discount, o.min_tickets, t.name AS theatre, o.is_demo
+                    FROM offers o LEFT JOIN theatres t USING (theatre_id)
+                    WHERE o.is_active=1 AND (o.theatre_id IS NULL OR (t.is_active=1 AND (t.city=? OR t.theatre_id=?)))
+                    ORDER BY o.theatre_id IS NULL, o.percent DESC, o.code""", (city, theatre_id))
 
 
 def list_food():
@@ -168,6 +176,8 @@ def quote(show_id, user_id, food=None, offer_code=None):
                     (str(offer_code).strip().upper(),))
         if not offer:
             raise AppError("That offer code is not valid.")
+        if offer["theatre_id"] and offer["theatre_id"] != get_show(show_id)["theatre_id"]:
+            raise AppError(f"{offer['code']} is only for {one('SELECT name FROM theatres WHERE theatre_id=?', (offer['theatre_id'],))['name']}.")
         if len(seats) < offer["min_tickets"]:
             raise AppError(f"{offer['code']} needs at least {offer['min_tickets']} tickets.")
         discount = min(_percent(tickets, offer["percent"]), offer["max_discount"])

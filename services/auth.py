@@ -75,8 +75,8 @@ def register(full_name, email, mobile, password, role="customer"):
     return get_user(user_id)
 
 
-def login(email, password, as_owner=False):
-    """Check a password. `as_owner` is the Theatre Owner tab of the login page."""
+def login(email, password):
+    """Check a password. Customers and theatre owners use the same login; the role decides what they may open."""
     email = str(email or "").strip().lower()
     key = f"login:{email[:254]}"
     ratelimit.check(key, limit=5, window_seconds=900)
@@ -86,10 +86,7 @@ def login(email, password, as_owner=False):
     if not (row and valid and row["is_active"]):
         raise AppError("Email or password is incorrect.")
     ratelimit.clear(key)
-    user = get_user(row["user_id"])
-    if as_owner and user["role"] not in ADMIN_ROLES:
-        raise AppError("This is a customer account. Use the Customer tab to log in.")
-    return user
+    return get_user(row["user_id"])
 
 
 def get_user(user_id):

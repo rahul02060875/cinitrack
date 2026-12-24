@@ -39,6 +39,9 @@ def _open_link(state):
     query = st.query_params
     page = query.get("page", "home")
     state.last_url = query.to_dict()
+    if page == "admin":                      # app.py lets only theatre owners and Super Admins in
+        state.page, state.params = "admin", {}
+        return
     if page not in SHAREABLE:
         page = "home"
     key = SHAREABLE[page]
@@ -91,7 +94,7 @@ def _nav(state, data):
     for key in ("id", "show", "detail"):
         if key in clean:
             clean[key] = int(clean[key])
-    if page in ("login", "register") and state.page not in ("login", "register", "reset"):
+    if page in ACCESS_PAGES and state.page not in ACCESS_PAGES:
         state.after_login = (state.page, state.params)
     if page in pages.LOGIN_REQUIRED and not state.user:
         state.after_login = (page, clean)
@@ -101,27 +104,40 @@ def _nav(state, data):
     _goto(state, page, **clean)
 
 
-def _signed_in(state, user, to_console=False):
+def _start(state, user):
     state.user, state.token = user, auth.start_session(user)
     _command(state, "session", token=state.token, max_age=config.SESSION_HOURS * 3600)
-    if to_console:
-        state.after_login = None
-        return _admin(state, {})
+
+
+def _signed_in(state, user):
+    """One login for everyone. Owners land in their theatre, unless they were in the middle of a booking."""
+    _start(state, user)
     page, params = state.after_login or ("home", {})
     state.after_login = None
+    if user["role"] in auth.ADMIN_ROLES and page not in ("seats", *pages.LOGIN_REQUIRED):
+        return _admin(state, {})
     _goto(state, page, **params)
 
 
 def _login(state, data):
-    as_owner = data.get("as") == "owner"
-    state.params = {"as": "owner"} if as_owner else {}          # keep the chosen tab if the login fails
-    _signed_in(state, auth.login(data.get("email"), data.get("password"), as_owner), to_console=as_owner)
+    _signed_in(state, auth.login(data.get("email"), data.get("password")))
 
 
 def _register(state, data):
     ratelimit.check("register", limit=60, window_seconds=3600)
     _signed_in(state, auth.register(data.get("full_name"), data.get("email"), data.get("mobile"), data.get("password")))
     _toast(state, "Your account is ready.", "success")
+
+
+def _open_theatre(state, data):
+    """Register a theatre, with an account made on the spot or the one that is signed in already."""
+    if not state.user:
+        ratelimit.check("register", limit=60, window_seconds=3600)
+        _start(state, auth.register(data.get("full_name"), data.get("email"), data.get("mobile"), data.get("password")))
+    catalogue.open_theatre(state.user, data)
+    state.user, state.after_login = auth.get_user(state.user["user_id"]), None
+    state.admin_message = "Your theatre is open. Schedule your first films under Movies and Shows to put seats on sale."
+    _admin(state, {})
 
 
 def _logout(state, data):
@@ -270,12 +286,13 @@ def _admin(state, data):
 
 
 ACTIONS = {
-    "nav": _nav, "login": _login, "register": _register, "logout": _logout, "reset_request": _reset_request,
+    "nav": _nav, "login": _login, "register": _register, "open_theatre": _open_theatre, "logout": _logout, "reset_request": _reset_request,
     "reset_confirm": _reset_confirm, "profile": _profile, "password": _password, "city": _city, "locate": _locate,
     "favourite": _favourite, "poll": _poll, "seats": _seats, "recommend": _recommend, "food": _food, "offer": _offer,
     "pay": _pay, "pay_result": _pay_result, "simulate": _simulate, "pay_stopped": _pay_stopped,
     "reconcile": _reconcile, "ticket": _ticket, "cancel": _cancel, "admin": _admin}
-FORM_ACTIONS = {"login", "register", "reset_request", "reset_confirm"}
+FORM_ACTIONS = {"login", "register", "open_theatre", "reset_request", "reset_confirm"}
+ACCESS_PAGES = ("login", "register", "partner", "reset")
 
 
 def _handle(state, event):

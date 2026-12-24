@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 
 import config
 from database import marks, now, one, query, transaction
-from services import audit, auth, layout
+from services import audit, auth, layout, ratelimit
 from services.errors import AppError
 
 
@@ -46,7 +46,9 @@ def list_movies(city=None):
              AND t.is_active = 1 AND (:city IS NULL OR t.city = :city)) AS show_count,
           (SELECT COUNT(*) FROM booking_seats b JOIN booking_details d USING (detail_id)
              JOIN shows s ON s.show_id = b.show_id
-           WHERE s.movie_id = m.movie_id AND b.status='confirmed' AND d.confirmed_at > :week) AS sold_week
+           WHERE s.movie_id = m.movie_id AND b.status='confirmed' AND d.confirmed_at > :week) AS sold_week,
+          EXISTS (SELECT 1 FROM booking_details d JOIN shows s USING (show_id) WHERE s.movie_id = m.movie_id AND d.is_demo=1
+                    AND d.status='confirmed' AND d.confirmed_at > :week) AS sold_samples
         FROM movies m WHERE m.is_active = 1 ORDER BY m.is_featured DESC, m.title""",
                  {"open": _open_after(), "city": city, "week": now() - 7 * 86400})
     this_day = today().isoformat()
@@ -206,11 +208,12 @@ def save_movie(actor, values, movie_id=None):
 
 # --- admin: theatres and screens -------------------------------------------
 def save_theatre(actor, values, theatre_id=None):
-    """Only a Super Admin registers theatres; their admins may edit them."""
-    if theatre_id is None:
-        actor = auth.require_super_admin(actor)
-    else:
-        actor = auth.require_theatre(auth.require_admin(actor), theatre_id)
+    """Register a theatre, or change one that you manage. An owner's new theatre is theirs to run."""
+    actor = auth.require_admin(actor)
+    if theatre_id is not None:
+        actor = auth.require_theatre(actor, theatre_id)
+    elif actor["role"] != "super_admin":
+        ratelimit.check(f"theatre:{actor['user_id']}", limit=5, window_seconds=86400)
     for field in ("name", "address", "locality"):
         if not str(values.get(field, "")).strip():
             raise AppError(f"Enter the theatre {field}.")
@@ -232,9 +235,47 @@ def save_theatre(actor, values, theatre_id=None):
                 theatre_id = db.execute(
                     "INSERT INTO theatres (name,address,locality,city,latitude,longitude,amenities,"
                     "cancel_cutoff_hours,refund_percent,counter_price) VALUES (?,?,?,?,?,?,?,?,?,?)", row).lastrowid
+                if actor["role"] != "super_admin":
+                    db.execute("INSERT INTO theatre_admins VALUES (?,?)", (actor["user_id"], theatre_id))
             audit.record(db, actor, "save", "theatre", theatre_id, row[0])
     except sqlite3.IntegrityError:
         raise AppError("A theatre with this name already exists in that city, or a value is out of range.") from None
+    return theatre_id
+
+
+def open_theatre(user, values):
+    """A signed-in customer registers the theatre they run and becomes its owner, with the same login.
+
+    They get access to this one theatre and nothing else. It starts with one screen and no shows."""
+    user = auth.get_user(user["user_id"])
+    if user["role"] == "super_admin":
+        raise AppError("Super Admins register theatres in the console.")
+    city = values.get("city")
+    if city not in config.CITIES:
+        raise AppError("Choose a supported city.")
+    try:
+        rows, per_row = int(values.get("rows") or 10), int(values.get("per_row") or 12)
+    except (TypeError, ValueError):
+        raise AppError("Enter the rows and seats as whole numbers.") from None
+    if not 3 <= rows <= 20 or not 4 <= per_row <= 24:
+        raise AppError("A screen has 3 to 20 rows of 4 to 24 seats.")
+    name, address, locality = (" ".join(str(values.get(k) or "").split()) for k in ("name", "address", "locality"))
+    for label, text, longest in (("name", name, 120), ("area", locality, 80), ("address", address, 250)):
+        if not 2 <= len(text) <= longest or re.search(r"[<>{}]", text):
+            raise AppError(f"Enter the theatre {label} (2 to {longest} characters).")
+    ratelimit.check(f"theatre:{user['user_id']}", limit=5, window_seconds=86400)
+    try:
+        with transaction() as db:
+            theatre_id = db.execute(
+                "INSERT INTO theatres (name,address,locality,city,latitude,longitude) VALUES (?,?,?,?,?,?)",
+                (name, address, locality, city, *config.CITIES[city])).lastrowid
+            insert_screen(db, theatre_id, "Screen 1", rows, per_row)
+            db.execute("INSERT INTO theatre_admins VALUES (?,?)", (user["user_id"], theatre_id))
+            db.execute("UPDATE users SET role_id=(SELECT role_id FROM user_roles WHERE name='theatre_admin') WHERE user_id=?",
+                       (user["user_id"],))
+            audit.record(db, user, "open", "theatre", theatre_id, name)
+    except sqlite3.IntegrityError:
+        raise AppError("A theatre with this name already exists in that city.") from None
     return theatre_id
 
 
@@ -383,6 +424,27 @@ def admin_shows(theatre_ids, from_date=None):
                  (*theatre_ids, str(from_date or today())))
 
 
+def add_run(actor, movie_id, screen_id, days, times, language, fmt, prices):
+    """Schedule one film on several days and times. Slots that clash are left out and reported."""
+    if not days or not times:
+        raise AppError("Choose at least one day and one start time.")
+    if len(days) * len(times) > 60:
+        raise AppError("Schedule at most 60 shows at a time.")
+    made, missed = 0, []
+    for day in days:
+        for start in sorted(times):
+            try:
+                add_show(actor, movie_id, screen_id, day, start, language, fmt, prices)
+                made += 1
+            except AppError as error:
+                if not any(w in str(error) for w in ("overlaps", "future")):
+                    raise
+                missed.append(f"{day} {start}")
+    if not made:
+        raise AppError("None of these shows fit: every slot is in the past or overlaps another show on the same screen.")
+    return made, missed
+
+
 def set_prices(actor, show_id, prices):
     row = one("SELECT screen_id FROM shows WHERE show_id=?", (show_id,))
     if not row:
@@ -397,6 +459,58 @@ def set_prices(actor, show_id, prices):
 
 
 # --- mandatory assessment feature 1: add a booking record -------------------
+# --- offers ------------------------------------------------------------------
+def managed_offers(actor, theatre_ids):
+    """The offers of these theatres and the ones for every theatre, with how often each was used there."""
+    ids = marks(theatre_ids)
+    return query(f"""
+        SELECT o.*, t.name AS theatre, COUNT(sc.screen_id) AS uses, COALESCE(SUM(CASE WHEN sc.screen_id IS NOT NULL THEN d.discount END), 0) AS given
+        FROM offers o LEFT JOIN theatres t USING (theatre_id)
+        LEFT JOIN booking_details d ON d.offer_code=o.code AND d.status IN ('confirmed','cancellation_requested')
+        LEFT JOIN shows s ON s.show_id=d.show_id LEFT JOIN screens sc ON sc.screen_id=s.screen_id AND sc.theatre_id IN ({ids})
+        WHERE o.theatre_id IS NULL OR o.theatre_id IN ({ids}) GROUP BY o.code
+        ORDER BY o.is_active DESC, o.theatre_id IS NULL, uses DESC, o.code""", (*theatre_ids, *theatre_ids))
+
+
+def offer_text(percent, max_discount, min_tickets, place):
+    """The sentence customers read. Written from the numbers, so it is always true."""
+    group = f" when you book {min_tickets} or more" if min_tickets > 1 else ""
+    return f"{percent}% off tickets at {place}{group}, up to ₹{max_discount // 100}."
+
+
+def add_offer(actor, theatre_id, code, title, percent, max_discount, min_tickets):
+    """Publish an offer. `max_discount` is in paise. Only a Super Admin can make one for every theatre (theatre_id None)."""
+    actor = auth.require_theatre(actor, theatre_id) if theatre_id else auth.require_super_admin(actor)
+    code, title = str(code).strip().upper(), " ".join(str(title).split())
+    percent, max_discount, min_tickets = int(percent), int(max_discount), int(min_tickets)
+    if not re.fullmatch(r"[A-Z0-9]{4,14}", code):
+        raise AppError("A code has 4 to 14 letters and numbers, without spaces.")
+    if not 3 <= len(title) <= 60:
+        raise AppError("Give the offer a headline of 3 to 60 characters.")
+    if not 1 <= percent <= 60 or not 1000 <= max_discount <= 200000 or not 1 <= min_tickets <= config.MAX_SEATS_PER_BOOKING:
+        raise AppError("Check the discount, its limit and the number of tickets.")
+    place = one("SELECT name FROM theatres WHERE theatre_id=?", (theatre_id,))["name"] if theatre_id else "every theatre"
+    try:
+        with transaction() as db:
+            db.execute("INSERT INTO offers (code,title,description,percent,max_discount,min_tickets,theatre_id) VALUES (?,?,?,?,?,?,?)",
+                       (code, title, offer_text(percent, max_discount, min_tickets, place), percent, max_discount, min_tickets, theatre_id))
+            audit.record(db, actor, "create", "offer", code, place)
+    except sqlite3.IntegrityError:
+        raise AppError("That code is already used. Choose another one.") from None
+    return code
+
+
+def set_offer_active(actor, code, active):
+    """Switch an offer on or off. Bookings that already used it keep their discount."""
+    offer = one("SELECT * FROM offers WHERE code=?", (code,))
+    if not offer:
+        raise AppError("Offer not found.")
+    actor = auth.require_theatre(actor, offer["theatre_id"]) if offer["theatre_id"] else auth.require_super_admin(actor)
+    with transaction() as db:
+        db.execute("UPDATE offers SET is_active=? WHERE code=?", (int(active), code))
+        audit.record(db, actor, "activate" if active else "deactivate", "offer", code)
+
+
 def add_booking_record(actor, customer_name, movie_name, show_date, ticket_count, theatre_id=None):
     """Insert a row straight into the mandatory `bookings` table (box office).
 
@@ -421,8 +535,8 @@ def add_booking_record(actor, customer_name, movie_name, show_date, ticket_count
             "INSERT INTO bookings (customer_name, movie_name, show_date, ticket_count) VALUES (?,?,?,?)",
             (customer_name, movie_name, show_date, ticket_count)).lastrowid
         if theatre_id is not None:
-            db.execute("INSERT INTO counter_sales SELECT ?, theatre_id, counter_price FROM theatres WHERE theatre_id=?",
-                       (booking_id, theatre_id))
+            db.execute("INSERT INTO counter_sales (booking_id,theatre_id,ticket_price,sold_at) "
+                       "SELECT ?, theatre_id, counter_price, ? FROM theatres WHERE theatre_id=?", (booking_id, now(), theatre_id))
         audit.record(db, actor, "create", "booking_record", booking_id, f"theatre {theatre_id}")
     return booking_id
 

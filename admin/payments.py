@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from admin.shared import attempt, csv_button, paise
+from admin.shared import attempt, csv_button, paise, tidy
 from services import gateways, payments
 
 MODES = {"razorpay_test": "Razorpay Test Mode is active. No real money moves.",
@@ -21,10 +21,10 @@ def render(actor, theatre_ids):
     paid, refunds = st.tabs(["Payments", "Refunds"])
     with paid:
         if rows:
-            wanted = st.multiselect("Status", ["captured", "created", "failed", "cancelled"], default=["captured", "failed", "cancelled"])
+            wanted = st.multiselect("Status", ["captured", "created", "failed", "cancelled"], default=["captured", "failed", "cancelled"], format_func=tidy)
             table = [{"Updated": _when(r["updated_at"]), "Booking": r["reference"], "Customer": r["customer_name"],
-                      "Theatre": r["theatre_name"], "Amount": paise(r["amount"]), "Method": r["method"], "Status": r["status"],
-                      "Provider": r["provider"], "Order": r["order_id"], "Payment": r["payment_id"] or "",
+                      "Theatre": r["theatre_name"], "Amount": paise(r["amount"]), "Method": tidy(r["method"]), "Status": tidy(r["status"]),
+                      "Provider": tidy(r["provider"]), "Order": r["order_id"], "Payment": r["payment_id"] or "",
                       "Note": r["failure_reason"]} for r in rows if r["status"] in wanted]
             st.dataframe(pd.DataFrame(table), hide_index=True, height=420)
             csv_button(table, "payments")
@@ -36,7 +36,7 @@ def render(actor, theatre_ids):
             st.info("No refunds.")
             return
         table = [{"Booking": r["reference"], "Customer": r["customer_name"], "Refund": paise(r["refund_amount"]),
-                  "Reason": r["refund_reason"], "Status": r["refund_status"], "Provider": r["provider"]} for r in refunded]
+                  "Reason": r["refund_reason"], "Status": tidy(r["refund_status"]), "Provider": tidy(r["provider"])} for r in refunded]
         st.dataframe(pd.DataFrame(table), hide_index=True)
         csv_button(table, "refunds")
         for r in refunded:

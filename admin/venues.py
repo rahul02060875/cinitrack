@@ -12,10 +12,8 @@ SEAT_COLOURS = {"Silver": "#5c7a75", "Gold": "#a86f12", "Premium": "#b8452b", "A
 
 
 def _theatre_form(actor, theatres):
-    options = ([None] if actor["role"] == "super_admin" else []) + theatres
-    if not options:
-        return
-    chosen = st.selectbox("Theatre", options, index=min(1, len(options) - 1) if options[0] is None else 0,
+    options = [None, *theatres]                       # an owner's new theatre is theirs to run
+    chosen = st.selectbox("Theatre", options, index=min(1, len(options) - 1),
                           format_func=lambda t: "Register a new theatre" if t is None else f"{t['name']} ({t['city']})")
     t = chosen or {"name": "", "address": "", "locality": "", "city": "Bengaluru", "latitude": 12.9716, "longitude": 77.5946,
                    "amenities": [], "cancel_cutoff_hours": 4, "refund_percent": 80, "counter_price": 20000}

@@ -104,19 +104,19 @@ THEATRES = [
 ]
 
 FOOD = [
-    ("Classic Salted Popcorn", "Popcorn", "Large tub, freshly popped", 22000),
-    ("Caramel Popcorn", "Popcorn", "Large tub, slow-cooked caramel", 28000),
-    ("Cola", "Drinks", "500 ml, chilled", 12000),
-    ("Fresh Lime Soda", "Drinks", "Sweet, salted or both", 14000),
-    ("Loaded Nachos", "Nachos", "Cheese, salsa and jalapenos", 24000),
-    ("Paneer Tikka Roll", "Snacks", "Grilled, with mint chutney", 19000),
-    ("Samosa Pair", "Snacks", "Two, with tamarind chutney", 11000),
-    ("Duo Combo", "Combos", "Large popcorn and two colas", 42000),
+    ("Classic Salted Popcorn", "Popcorn", "Large tub, freshly popped", 22000, "img/food/salted-popcorn.webp"),
+    ("Caramel Popcorn", "Popcorn", "Large tub, slow-cooked caramel", 28000, "img/food/caramel-popcorn.webp"),
+    ("Cola", "Drinks", "500 ml, chilled", 12000, "img/food/cola.webp"),
+    ("Fresh Lime Soda", "Drinks", "Sweet, salted or both", 14000, "img/food/lime-soda.webp"),
+    ("Loaded Nachos", "Nachos", "Cheese, salsa and jalapenos", 24000, "img/food/nachos.webp"),
+    ("Paneer Tikka Roll", "Snacks", "Grilled, with mint chutney", 19000, "img/food/paneer-roll.webp"),
+    ("Samosa Pair", "Snacks", "Two, with tamarind chutney", 11000, "img/food/samosa.webp"),
+    ("Duo Combo", "Combos", "Large popcorn and two colas", 42000, "img/food/duo-combo.webp"),
 ]
 
 OFFERS = [
-    ("CINE10", "10% off any booking", "Save 10% on tickets, up to Rs 150.", 10, 15000, 1),
-    ("SQUAD15", "Bring the squad", "15% off tickets when you book four or more, up to Rs 400.", 15, 40000, 4),
+    ("CINE10", "10% off any booking", "Save 10% on tickets, up to ₹150.", 10, 15000, 1),
+    ("SQUAD15", "Bring the squad", "15% off tickets when you book four or more, up to ₹400.", 15, 40000, 4),
 ]
 
 TIMES = ("09:45", "13:30", "17:15", "21:00")        # far enough apart for the longest film
@@ -128,7 +128,8 @@ PLANNED_RUNTIME = 150                               # used only until a film's l
 def seed_reference():
     """Food menu and offers: real, editable records used by every order."""
     with transaction() as db:
-        db.executemany("INSERT OR IGNORE INTO food_items (name,category,description,price) VALUES (?,?,?,?)", FOOD)
+        db.executemany("INSERT OR IGNORE INTO food_items (name,category,description,price,image) VALUES (?,?,?,?,?)", FOOD)
+        db.executemany("UPDATE food_items SET image=? WHERE name=? AND image=''", [(f[4], f[0]) for f in FOOD])
         db.executemany("INSERT OR IGNORE INTO offers (code,title,description,percent,max_discount,min_tickets) "
                        "VALUES (?,?,?,?,?,?)", OFFERS)
 
@@ -223,8 +224,7 @@ def ensure_demo_accounts():
         user = auth.register(name, email, mobile, password, role)
         if role == "theatre_admin":
             with transaction() as db:
-                db.execute("INSERT INTO theatre_admins SELECT ?, MIN(theatre_id) FROM theatres WHERE is_sample=1 "
-                           "HAVING COUNT(*)", (user["user_id"],))
+                db.execute("INSERT INTO theatre_admins SELECT ?, theatre_id FROM theatres WHERE is_sample=1", (user["user_id"],))
 
 
 def ensure_super_admin():

@@ -1,12 +1,14 @@
 """Theatre owners: login, the five record features for their own theatre, and box office."""
 import json
+from datetime import timedelta
 
 import pytest
 
 import config
 from conftest import PASSWORD, PRICES, begin, make_theatre, pay
-from database import execute, one, query
-from services import analytics, auth, booking, catalogue, payments, seed, tmdb
+from database import execute, now, one, query
+from models import forecast
+from services import analytics, auth, booking, catalogue, payments, sample, seed, tmdb
 from services.errors import AccessDenied, AppError
 
 
@@ -16,13 +18,81 @@ def owner(boss, bob, world):
     return auth.get_user(bob["user_id"])
 
 
-def test_role_login(owner, alice):
-    assert auth.login("bob@example.com", PASSWORD, as_owner=True)["role"] == "theatre_admin"
-    with pytest.raises(AppError, match="customer account"):
-        auth.login("alice@example.com", PASSWORD, as_owner=True)
-    with pytest.raises(AppError, match="incorrect"):            # a wrong password never reveals the role
-        auth.login("alice@example.com", "wrong-password", as_owner=True)
-    assert auth.login("bob@example.com", PASSWORD)["user_id"] == owner["user_id"]     # owners can also book
+def test_one_login_for_customers_and_owners(owner, alice):
+    assert auth.login("bob@example.com", PASSWORD)["role"] == "theatre_admin"
+    assert auth.login("alice@example.com", PASSWORD)["role"] == "customer"
+    with pytest.raises(AppError, match="incorrect"):
+        auth.login("bob@example.com", "wrong-password")
+    with pytest.raises(AccessDenied):                           # the login is shared, the console is not
+        auth.require_admin(auth.login("alice@example.com", PASSWORD))
+
+
+HALL = {"name": "Navrang Talkies", "locality": "Rajajinagar", "city": "Bengaluru", "address": "Dr Rajkumar Road", "rows": "8", "per_row": "10"}
+
+
+def test_a_customer_can_open_a_theatre(alice, bob, world):
+    theatre_id = catalogue.open_theatre(alice, HALL)
+    alice = auth.get_user(alice["user_id"])
+    assert alice["role"] == "theatre_admin" and auth.managed_theatre_ids(alice) == [theatre_id]
+    screen = catalogue.screens_of(theatre_id)[0]
+    assert (screen["row_count"], screen["seats_per_row"]) == (8, 10)
+    with pytest.raises(AccessDenied):                           # and nobody else's theatre
+        auth.require_theatre(alice, world["theatre"])
+    assert catalogue.add_show(alice, world["movie"], screen["screen_id"], world["day"], "18:00", "Kannada", "2D", PRICES)
+    for bad in ({**HALL, "name": ""}, {**HALL, "city": "Atlantis"}, {**HALL, "rows": "900"}):
+        with pytest.raises(AppError):
+            catalogue.open_theatre(bob, bad)
+    assert auth.get_user(bob["user_id"])["role"] == "customer"      # a refused form changes nothing
+
+
+def test_schedule_a_run_of_shows(owner, alice, world):
+    first = catalogue.today()
+    days = [(first + timedelta(days=n)).isoformat() for n in (1, 2, 3)]
+    made, missed = catalogue.add_run(owner, world["movie"], world["screen"], days, ["10:00", "18:00"], "Kannada", "2D", PRICES)
+    assert made == 5 and len(missed) == 1                       # the show of `world` already uses one of the slots
+    assert len(catalogue.admin_shows([world["theatre"]])) == 6
+    with pytest.raises(AccessDenied):
+        catalogue.add_run(alice, world["movie"], world["screen"], days, ["22:00"], "Kannada", "2D", PRICES)
+
+
+def test_an_offer_works_only_in_its_theatre(boss, owner, alice, world):
+    code = catalogue.add_offer(owner, world["theatre"], "bob25", "Bob's treat", 25, 5000, 2)
+    offer = next(o for o in booking.list_offers(city="Bengaluru") if o["code"] == code)
+    assert offer["description"] == "25% off tickets at Test Hall when you book 2 or more, up to ₹50."
+    assert code not in [o["code"] for o in booking.list_offers(city="Chennai")]
+    pay(alice, begin(alice, world, ["A1", "A2"], offer="BOB25"))
+    used = next(o for o in catalogue.managed_offers(owner, [world["theatre"]]) if o["code"] == code)
+    assert (used["uses"], used["given"]) == (1, 5000)           # 25% of 200 rupees, at most 50
+
+    other = make_theatre(boss, "Rival Hall")
+    catalogue.add_offer(boss, other, "RIVAL50", "Rival treat", 50, 5000, 1)
+    booking.set_locks(world["show"], alice["user_id"], [world["seats"]["B1"]])
+    with pytest.raises(AppError, match="only for Rival Hall"):
+        booking.quote(world["show"], alice["user_id"], None, "RIVAL50")
+    for theatre in (other, None):                               # not for a rival, nor for the whole chain
+        with pytest.raises(AccessDenied):
+            catalogue.add_offer(owner, theatre, "SNEAKY10", "Sneaky", 10, 5000, 1)
+    with pytest.raises(AccessDenied):
+        catalogue.set_offer_active(owner, "RIVAL50", False)
+    with pytest.raises(AppError, match="already used"):
+        catalogue.add_offer(owner, world["theatre"], "BOB25", "Again", 10, 5000, 1)
+    catalogue.set_offer_active(owner, code, False)
+    assert code not in [o["code"] for o in booking.list_offers(city="Bengaluru")]
+
+
+def test_a_booking_reaches_the_dashboard(owner, alice, world):
+    mine = [world["theatre"]]
+    before = analytics.pulse(mine)
+    booking.set_locks(world["show"], alice["user_id"], [world["seats"]["C3"], world["seats"]["C4"]])
+    assert analytics.choosing_now(mine) == {"people": 1, "seats": 2}
+    pay(alice, begin(alice, world, ["C3", "C4"]))
+    assert analytics.pulse(mine) != before
+    newest = analytics.latest_sales(mine, 1)[0]
+    assert (newest["customer_name"], newest["ticket_count"], newest["seat_labels"]) == ("Alice Rao", 2, "C3, C4")
+    door = {s["label"]: s["customer"] for s in analytics.door_list(owner, world["show"]) if s["reference"]}
+    assert door == {"C3": "Alice Rao", "C4": "Alice Rao"}
+    with pytest.raises(AccessDenied):
+        analytics.door_list(alice, world["show"])
 
 
 def test_owner_records_stay_in_their_theatre(boss, owner, alice, world):
@@ -56,8 +126,8 @@ def test_box_office_adds_online_and_counter_sales(owner, alice, world):
     execute("UPDATE theatres SET counter_price=99900 WHERE theatre_id=?", (world["theatre"],))          # later price change
     assert analytics.box_office([world["theatre"]]) == [
         {"movie_name": "Test Film", "customers": 2, "tickets": 6, "online": paid, "counter": 60000, "collection": paid + 60000}]
-    assert paid == 2 * PRICES["Silver"] - detail["discount"] and detail["discount"] > 0
-    assert analytics.customer_count([world["theatre"]]) == 2 and analytics.box_office([]) == []
+    assert analytics.box_office([world["theatre"]], since=now() + 60) == []      # nothing was sold after this moment
+    assert paid == 2 * PRICES["Silver"] - detail["discount"] and detail["discount"] > 0 and analytics.box_office([]) == []
 
 
 def test_box_office_leaves_out_cancelled_bookings(owner, alice, world):
@@ -66,7 +136,7 @@ def test_box_office_leaves_out_cancelled_bookings(owner, alice, world):
     booking.request_cancellation(order["detail_id"], alice["user_id"])
     assert analytics.box_office([world["theatre"]])[0]["tickets"] == 1
     payments.decide_cancellation(owner, order["detail_id"], True)
-    assert analytics.box_office([world["theatre"]]) == [] and analytics.customer_count([world["theatre"]]) == 0
+    assert analytics.box_office([world["theatre"]]) == []
     assert analytics.total_tickets_sold([world["theatre"]]) == 1       # the record itself is kept
 
 
@@ -100,8 +170,55 @@ def test_seeded_programme(seeded):
 
 def test_demo_accounts(seeded):
     assert auth.login("guest@cinetrack.local", PASSWORD)["role"] == "customer"
-    owner = auth.login("owner@cinetrack.local", PASSWORD, as_owner=True)
-    assert [t["name"] for t in catalogue.managed_theatres(owner)] == ["CineTrack Indiranagar"]
+    owner = auth.login("owner@cinetrack.local", PASSWORD)
+    # The demo owner runs every sample theatre, so a booking at any of them reaches their dashboard.
+    assert len(catalogue.managed_theatres(owner)) == one("SELECT COUNT(*) AS n FROM theatres WHERE is_sample=1")["n"] > 1
+    menu = query("SELECT image FROM food_items")
+    assert menu and all((config.FRONTEND_DIR / item["image"]).is_file() for item in menu)
+
+
+def test_sample_sales_reach_customers_and_leave_again(seeded):
+    guest, owner = auth.login("guest@cinetrack.local", PASSWORD), auth.login("owner@cinetrack.local", PASSWORD)
+    show = one("SELECT show_id FROM shows WHERE show_date=? ORDER BY show_id", (catalogue.next_days(2)[1],))["show_id"]
+    hall = one("SELECT theatre_id FROM shows JOIN screens USING (screen_id) WHERE show_id=?", (show,))["theatre_id"]
+    seat = [s for s in booking.seat_map(show) if s["label"] == "F6"][0]
+    booking.set_locks(show, guest["user_id"], [seat["id"]])
+    pay(guest, payments.start_payment(booking.create_order(show, guest["user_id"]), guest))
+    tables = ("bookings", "booking_details", "booking_seats", "payments", "counter_sales", "users", "shows", "offers")
+    before = [one(f"SELECT COUNT(*) AS n FROM {t}")["n"] for t in tables]
+    learned = forecast.forecast([hall])
+
+    with pytest.raises(AccessDenied):
+        sample.load(guest, [hall])
+    made = sample.load(owner, [hall])
+    assert made > 100 and sample.count([hall]) == made
+    with pytest.raises(AppError, match="already loaded"):
+        sample.load(owner, [hall])
+    # Customers see sample seats as booked, fewer seats left, a labelled trend and a working offer.
+    assert sum(s["status"] == "booked" for s in booking.seat_map(show)) > 1 and booking.has_samples(show)
+    assert any(m["sold_week"] and m["sold_samples"] for m in catalogue.list_movies())
+    offer = next(o for o in booking.list_offers(theatre_id=hall) if o["is_demo"])
+    assert offer["theatre"] in offer["description"]
+    assert one("SELECT COUNT(*) AS n FROM booking_details WHERE total<>ticket_subtotal+food_subtotal+convenience_fee+tax-discount")["n"] == 0
+    assert all(r["customer_name"].endswith("(sample)") for r in query("SELECT customer_name FROM booking_sales WHERE is_demo=1"))
+    # A forecast never learns from them.
+    assert forecast.forecast([hall])["message"] == learned["message"]
+
+    assert sample.remove(owner, [hall]) == made
+    assert [one(f"SELECT COUNT(*) AS n FROM {t}")["n"] for t in tables] == before
+    assert query("PRAGMA foreign_key_check") == [] and not booking.has_samples(show)
+
+    # An offer that a real customer used stays on their receipt, switched off until the samples come back.
+    sample.load(owner, [hall])
+    seat = next(s for s in booking.seat_map(show) if s["status"] == "available" and s["price"])
+    code = next(o["code"] for o in booking.list_offers(theatre_id=hall) if o["is_demo"])
+    execute("UPDATE offers SET min_tickets=1 WHERE code=?", (code,))
+    booking.set_locks(show, guest["user_id"], [seat["id"]])
+    pay(guest, payments.start_payment(booking.create_order(show, guest["user_id"], None, code), guest))
+    sample.remove(owner, [hall])
+    assert one("SELECT is_active FROM offers WHERE code=?", (code,)) == {"is_active": 0}
+    sample.load(owner, [hall])
+    assert code in [o["code"] for o in booking.list_offers(theatre_id=hall)]
 
 
 def test_tmdb_gives_seeded_films_their_official_poster(seeded, monkeypatch):
