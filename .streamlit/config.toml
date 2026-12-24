@@ -1,0 +1,18 @@
+[theme]
+base = "dark"
+primaryColor = "#8b5cf6"
+backgroundColor = "#0a0916"
+secondaryBackgroundColor = "#17152f"
+textColor = "#f4f2ff"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+# Only this computer can connect. Set to "0.0.0.0" to test from a phone on your network.
+address = "localhost"
+maxUploadSize = 5
