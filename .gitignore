@@ -1,0 +1,21 @@
+# secrets
+.env
+.streamlit/secrets.toml
+database/.app_secret
+# environments and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# local data
+*.db
+*.db-wal
+*.db-shm
+# editor / os
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+# test output
+tests/output/
