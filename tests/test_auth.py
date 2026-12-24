@@ -82,6 +82,8 @@ def test_theatre_admin_is_limited_to_assigned_theatres(boss, alice, world):
         catalogue.add_screen(alice, other, "Rogue")
     with pytest.raises(AccessDenied):
         catalogue.save_theatre(alice, {"name": "New"})
+    with pytest.raises(AccessDenied):                   # films are shared by every theatre
+        catalogue.save_movie(alice, {"title": "Renamed"}, world["movie"])
     auth.set_theatre_admin(boss, "alice@example.com", [])
     with pytest.raises(AccessDenied):
         auth.managed_theatre_ids(alice)

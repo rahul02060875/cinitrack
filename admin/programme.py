@@ -67,7 +67,7 @@ def _schedule(actor, theatre_ids):
 
 def _films(actor):
     films = query("SELECT * FROM movies ORDER BY title")
-    choice = st.selectbox("Film", [None, *films] if actor["role"] == "super_admin" else films,
+    choice = st.selectbox("Film", [None, *films],
                           format_func=lambda f: "Add a new film" if f is None else f["title"])
     film = choice or {"title": "", "overview": "", "genres": "", "language": "English", "runtime": 120, "release_date": None,
                       "cast_names": "", "poster": "", "backdrop": "", "trailer_key": "", "is_featured": 0, "is_active": 1}
@@ -88,8 +88,7 @@ def _films(actor):
         values["trailer_key"] = c.text_input("YouTube video id", film["trailer_key"])
         a, b = st.columns(2)
         values["is_featured"] = int(a.checkbox("Feature on the home page", bool(film["is_featured"])))
-        if actor["role"] == "super_admin":
-            values["is_active"] = int(b.checkbox("Visible to customers", bool(film["is_active"])))
+        values["is_active"] = int(b.checkbox("Visible to customers", bool(film["is_active"])))
         if st.form_submit_button("Save film", type="primary"):
             attempt(lambda: catalogue.save_movie(actor, values, film.get("movie_id")), "Film saved.")
 
@@ -135,14 +134,15 @@ def _pricing(actor, theatre_ids):
 
 
 def render(actor, theatre_ids):
-    names = ["Shows", "Films", "Price suggestions"] + (["Import from TMDB"] if actor["role"] == "super_admin" else [])
+    # Films are shared by every theatre, so only a Super Admin edits them.
+    names = ["Shows", "Price suggestions"] + (["Films", "Import from TMDB"] if actor["role"] == "super_admin" else [])
     tabs = st.tabs(names)
     with tabs[0]:
         _schedule(actor, theatre_ids)
     with tabs[1]:
-        _films(actor)
-    with tabs[2]:
         _pricing(actor, theatre_ids)
-    if len(tabs) > 3:
+    if len(tabs) > 2:
+        with tabs[2]:
+            _films(actor)
         with tabs[3]:
             _tmdb(actor)

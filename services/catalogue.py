@@ -155,8 +155,7 @@ def favourite_items(user_id):
 # --- admin: films ----------------------------------------------------------
 def save_movie(actor, values, movie_id=None):
     """Create or update a film. `values` holds column names and new values."""
-    actor = auth.require_super_admin(actor) if movie_id is None or "is_active" in values \
-        else auth.require_admin(actor)
+    actor = auth.require_super_admin(actor)      # films are shared by every theatre
     allowed = {"tmdb_id", "title", "overview", "genres", "language", "runtime", "release_date", "cast_names",
                "poster", "backdrop", "trailer_key", "tmdb_rating", "is_featured", "is_active", "accent"}
     values = {k: v for k, v in values.items() if k in allowed}
