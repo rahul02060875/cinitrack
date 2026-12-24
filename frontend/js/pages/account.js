@@ -6,7 +6,7 @@ const REFUND = { requested: 'Refund queued', initiated: 'Refund on its way', pro
 const mode = b => b.provider === 'simulator' ? html`<span class="tag amber">Simulated payment</span>` : b.provider === 'razorpay_test' ? html`<span class="tag amber">Test mode</span>` : '';
 
 function booking(b) {
-  return html`<article class="pass ${b.status}"><div class="pass-art">${poster(b.poster, b.title + ' poster')}</div><div class="pass-body"><h2>${b.title}</h2>
+  return html`<article class="pass ${b.status}"><div class="pass-art">${poster(b)}</div><div class="pass-body"><h2>${b.title}</h2>
     <p>${date(b.show_date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock(b.show_time)} · ${b.format} · ${b.language}</p><p class="muted">${b.theatre_name}, ${b.screen_name}</p>
     <p><b>Seats ${b.seat_labels}</b> · ${money(b.total)}</p><p class="chips"><span class="tag ${b.status}">${STATUS[b.status]}</span>${b.checked_in_at ? html`<span>Used for entry</span>` : ''}${mode(b)}${b.refund_status ? html`<span>${REFUND[b.refund_status]}: ${money(b.refund_amount)}</span>` : ''}</p></div>
     <div class="pass-end"><code>${b.reference}</code>${b.ticket_code && ['confirmed'].includes(b.status) ? html`<button class="btn small" data-act="download" data-id="${b.detail_id}">Download ticket</button>` : ''}
@@ -18,7 +18,7 @@ const tabs = {
   previous: ['Previous', p => listOf(p.data.previous, 'Films you have watched will appear here.')],
   refunds: ['Cancellations', p => listOf(p.data.refunds, 'No cancellations or refunds.')],
   saved: ['Favourites', p => html`${p.data.saved.movies.length || p.data.saved.theatres.length ? '' : html`<p class="empty">Tap the heart on a film or theatre to save it.</p>`}
-    <div class="cards">${p.data.saved.movies.map(m => html`<article class="card"><button class="card-main" ${nav('movie', { id: m.movie_id })}><span class="card-art">${poster(m.poster, m.title + ' poster')}</span><span class="card-title">${m.title}</span><span class="card-meta">${m.language}</span></button><button class="heart on" data-act="fav" data-kind="movie" data-id="${m.movie_id}" aria-label="Remove ${m.title}">${icon('heart')}</button></article>`)}</div>
+    <div class="cards">${p.data.saved.movies.map(m => html`<article class="card"><button class="card-main" ${nav('movie', { id: m.movie_id })}><span class="card-art">${poster(m)}</span><span class="card-title">${m.title}</span><span class="card-meta">${m.language}</span></button><button class="heart on" data-act="fav" data-kind="movie" data-id="${m.movie_id}" aria-label="Remove ${m.title}">${icon('heart')}</button></article>`)}</div>
     ${p.data.saved.theatres.map(t => html`<div class="saved-hall"><button ${nav('theatres', { search: t.locality })}><strong>${t.name}</strong><span>${t.locality}, ${t.city}</span></button><button class="heart on" data-act="fav" data-kind="theatre" data-id="${t.theatre_id}" aria-label="Remove ${t.name}">${icon('heart')}</button></div>`)}`],
   profile: ['Profile', p => html`<div class="two"><form class="panel" data-form="profile"><h2>Your details</h2><label class="field"><span>Full name</span><input id="p-name" name="full_name" value="${p.user.full_name}" required maxlength="80" autocomplete="name"></label>
       <label class="field"><span>Mobile number</span><input id="p-mobile" name="mobile" value="${p.user.mobile}" required maxlength="16" type="tel" autocomplete="tel"></label><label class="field"><span>Email</span><input value="${p.user.email}" disabled></label><button class="btn">Save changes</button></form>

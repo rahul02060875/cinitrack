@@ -10,8 +10,8 @@ function list({ data, city, location }) {
   return data.theatres.map(t => html`<article class="hall" id="t${t.theatre_id}"><header><div><h2>${t.name}</h2><p>${t.address}</p>
       <p class="muted">${t.distance_km} km from ${location ? 'you' : `central ${city}`}${t.min_price ? ` · ${money(t.min_price)} to ${money(t.max_price)}` : ''}${t.formats.length ? ` · ${t.formats.join(', ')}` : ''}</p></div>
       <button class="heart ${data.favourites.includes(t.theatre_id) ? 'on' : ''}" data-act="fav" data-kind="theatre" data-id="${t.theatre_id}" aria-pressed="${data.favourites.includes(t.theatre_id)}" aria-label="Save ${t.name}">${icon('heart')}</button></header>
-    <p class="chips">${t.is_sample ? html`<span class="tag">Sample theatre</span>` : ''}${t.amenities.map(a => html`<span>${a}</span>`)}</p>
-    ${t.films.length ? html`<p class="when">Next shows: ${date(t.next_date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>${t.films.map(f => html`<div class="mini"><button ${nav('movie', { id: f.movie_id })} aria-label="About ${f.title}">${poster(f.poster, f.title + ' poster')}</button><div><strong>${f.title}</strong>${showButtons(f.shows)}</div></div>`)}`
+    <p class="chips">${t.is_sample ? html`<span class="tag">Demo theatre</span>` : ''}${t.amenities.map(a => html`<span>${a}</span>`)}</p>
+    ${t.films.length ? html`<p class="when">Next shows: ${date(t.next_date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>${t.films.map(f => html`<div class="mini"><button ${nav('movie', { id: f.movie_id })} aria-label="About ${f.title}">${poster(f)}</button><div><strong>${f.title}</strong>${showButtons(f.shows)}</div></div>`)}`
       : html`<p class="muted">No shows scheduled yet.</p>`}</article>`);
 }
 function pins(p) {
@@ -23,7 +23,7 @@ function pins(p) {
     return [t.latitude, t.longitude];
   });
   me?.remove(); me = null;
-  if (p.location) { me = L.circleMarker(p.location, { radius: 8, color: '#fff', weight: 2, fillColor: '#8b5cf6', fillOpacity: 1 }).bindPopup('You are here').addTo(map); points.push(p.location); }
+  if (p.location) { me = L.circleMarker(p.location, { radius: 8, color: '#fff', weight: 2, fillColor: '#ff6a3d', fillOpacity: 1 }).bindPopup('You are here').addTo(map); points.push(p.location); }
   points.length ? map.fitBounds(points, { padding: [50, 50], maxZoom: 14 }) : map.setView(p.data.centre, 11);
 }
 const page = {

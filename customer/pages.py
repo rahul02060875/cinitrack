@@ -49,9 +49,9 @@ def _home(params, state):
     everything = catalogue.list_movies()
     theatres = location.find_theatres(state.city, state.location)
     next_show = next((f["shows"][0]["show_id"] for t in theatres for f in t["films"]), None)
-    # Newest first, so the hero opens on what people are asking for this week.
+    # The hero opens on what people booked most this week, then follows the catalogue.
     featured = sorted((m for m in now_showing if m["is_featured"] and m["backdrop"]),
-                      key=lambda m: m["release_date"] or "", reverse=True) or now_showing[:4]
+                      key=lambda m: (-m["sold_week"], m["movie_id"])) or now_showing[:4]
     season = [m for m in films if config.SPOTLIGHT in m["cast"]]
     return {
         "featured": featured[:6], "now": now_showing, "trending": trending, "shows": catalogue.next_shows(state.city),

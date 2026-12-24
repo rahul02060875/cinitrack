@@ -1,9 +1,18 @@
 [theme]
 base = "dark"
-primaryColor = "#8b5cf6"
-backgroundColor = "#0a0916"
-secondaryBackgroundColor = "#17152f"
-textColor = "#f4f2ff"
+primaryColor = "#ffb52e"
+backgroundColor = "#071613"
+secondaryBackgroundColor = "#0f2a26"
+textColor = "#f3ede0"
+borderColor = "#24504a"
+font = "Anek Latin, sans-serif"
+headingFont = "Anek Latin, sans-serif"
+
+# The same font the customer site uses, served by its component folder.
+[[theme.fontFaces]]
+family = "Anek Latin"
+url = "component/components.cinetrack_ui.cinetrack_ui/vendor/fonts/anek-latin.woff2"
+weight = "100 800"
 
 [client]
 toolbarMode = "minimal"

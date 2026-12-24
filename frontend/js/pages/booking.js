@@ -154,7 +154,7 @@ const payPage = {
   view(p) {
     props = p; const { show: s, quote: q, offers } = p.data, m = MODES[p.config.payment_mode]; expires = q.expires_at;
     return html`<div class="wrap page">${orderHead(p, 2)}${m ? html`<p class="banner"><b>${m[0]}.</b> ${m[1]}</p>` : ''}
-      <div class="two pay"><section class="panel order"><div class="order-film">${poster(s.poster, s.title + ' poster')}<div><h2>${s.title}</h2><p>${date(s.show_date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${clock(s.show_time)}</p><p class="muted">${s.theatre_name}, ${s.screen_name}<br>${s.address}</p><p class="muted">${s.format} · ${s.language}</p></div></div>
+      <div class="two pay"><section class="panel order"><div class="order-film">${poster(s)}<div><h2>${s.title}</h2><p>${date(s.show_date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${clock(s.show_time)}</p><p class="muted">${s.theatre_name}, ${s.screen_name}<br>${s.address}</p><p class="muted">${s.format} · ${s.language}</p></div></div>
           <h3>Seats</h3><ul class="lines">${q.seats.map(x => html`<li><span>${x.label} · ${x.category}</span><b>${money(x.price)}</b></li>`)}</ul>${q.food.length ? html`<h3>Food and drinks</h3><ul class="lines">${q.food.map(f => html`<li><span>${f.quantity} × ${f.name}</span><b>${money(f.quantity * f.price)}</b></li>`)}</ul>` : ''}</section>
         <section class="panel"><form class="offer" data-form="offer"><label class="field"><span>Offer code</span><input id="offer" name="code" value="${q.offer_code || ''}" maxlength="20" autocapitalize="characters" list="codes"></label><datalist id="codes">${offers.map(o => html`<option value="${o.code}">${o.description}</option>`)}</datalist><button class="btn small ghost">${q.offer_code ? 'Update' : 'Apply'}</button></form>
           ${summaryRows(q)}<button class="btn big" data-act="pay" ${p.config.payment_mode === 'unconfigured' ? html`disabled` : ''}>Pay ${money(q.total)}</button>
@@ -182,7 +182,7 @@ async function razorpay(order, p) {
   let paid = false;
   const box = new window.Razorpay({
     key: order.key_id, order_id: order.order_id, amount: order.amount, currency: 'INR', name: 'CineTrack 3D', description: `${p.data.show.title} (${order.reference})`,
-    prefill: { name: p.user.full_name, email: p.user.email, contact: '+91' + p.user.mobile }, theme: { color: '#7c3aed' },
+    prefill: { name: p.user.full_name, email: p.user.email, contact: '+91' + p.user.mobile }, theme: { color: '#0d5c4d' },
     // This callback only reports identifiers. Python verifies the signature and the payment itself.
     handler: r => { paid = true; send('pay_result', { order_id: r.razorpay_order_id, payment_id: r.razorpay_payment_id, signature: r.razorpay_signature }); },
     modal: { ondismiss: () => { if (!paid) send('pay_stopped', { order_id: order.order_id, status: 'cancelled' }); } },
@@ -197,7 +197,7 @@ const donePage = {
     const b = p.data.booking;
     if (b.status === 'refunded_unfulfilled') return html`<div class="wrap page narrow center"><h1>These seats were taken</h1><p>Your payment arrived after the five-minute hold ended, and someone else had booked the seats. We are refunding ${money(b.total)} in full.</p><button class="btn" ${nav('seats', { show: b.show_id })}>Choose other seats</button></div>`;
     return html`<div class="wrap page narrow"><div class="center"><span class="tick">${icon('check')}</span><h1>You’re booked</h1><p>Show this code at the door. It admits everyone on the booking once.</p></div>
-      <article class="ticket" id="ticket"><div class="ticket-art">${poster(b.poster, b.title + ' poster')}</div><div class="ticket-body"><h2>${b.title}</h2><dl><div><dt>When</dt><dd>${date(b.show_date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock(b.show_time)}</dd></div><div><dt>Where</dt><dd>${b.theatre_name}<br>${b.screen_name}</dd></div><div><dt>Seats</dt><dd>${b.seat_labels}</dd></div><div><dt>Paid</dt><dd>${money(b.total)}</dd></div></dl>
+      <article class="ticket" id="ticket"><div class="ticket-art">${poster(b)}</div><div class="ticket-body"><h2>${b.title}</h2><dl><div><dt>When</dt><dd>${date(b.show_date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock(b.show_time)}</dd></div><div><dt>Where</dt><dd>${b.theatre_name}<br>${b.screen_name}</dd></div><div><dt>Seats</dt><dd>${b.seat_labels}</dd></div><div><dt>Paid</dt><dd>${money(b.total)}</dd></div></dl>
         ${b.food.length ? html`<p class="muted">${b.food.map(f => `${f.quantity} × ${f.name}`).join(', ')}</p>` : ''}</div><div class="ticket-qr"><img src="${p.data.qr}" alt="QR code for booking ${b.reference}"><code>${b.reference}</code></div></article>
       ${b.provider !== 'razorpay_live' ? html`<p class="center"><span class="tag amber">${b.provider === 'simulator' ? 'Simulated payment. No money was charged.' : 'Razorpay Test Mode. No money was charged.'}</span></p>` : ''}
       <div class="row middle"><button class="btn" data-act="download" data-id="${b.detail_id}">Download PDF ticket</button><button class="btn ghost" ${nav('account')}>My bookings</button></div></div>`;

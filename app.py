@@ -12,7 +12,7 @@ st.set_page_config(page_title="CineTrack 3D", page_icon="🎬", layout="wide", i
 # The customer portal fills the window; Streamlit's own chrome is hidden.
 PORTAL_CSS = """<style>
 header[data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stStatusWidget"], footer {display:none !important}
-.stApp, body {background:#07060d; overflow:hidden}
+.stApp, body {background:#071613; overflow:hidden}
 .stMainBlockContainer {padding:0 !important; max-width:none !important}
 iframe[title*="cinetrack_ui"] {position:fixed !important; inset:0; width:100vw !important; height:100vh !important;
   height:100dvh !important; border:0; z-index:10; opacity:1 !important}

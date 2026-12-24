@@ -1,4 +1,4 @@
-import { $, $$, clock, date, html, icon, money, movieCard, nav, poster, runtime, trailer, weekday } from '../ui.js';
+import { $, $$, clock, date, html, icon, length, money, movieCard, native, nav, picture, poster, trailer, weekday } from '../ui.js';
 
 /* --- catalogue ----------------------------------------------------------- */
 const pick = { genre: '', language: '', when: '' };
@@ -29,12 +29,12 @@ const catalogue = {
 /* --- film detail --------------------------------------------------------- */
 let dayIndex = 0, filter = { language: '', format: '' };
 function facts(m) {
-  return html`<p class="facts">${m.language}<span></span>${m.genres.join(' / ') || 'Genre not listed'}<span></span>${m.runtime ? runtime(m.runtime) : 'Runtime not listed'}<span></span>${date(m.release_date)}
-    ${m.tmdb_rating ? html`<em class="tag">TMDB ${m.tmdb_rating.toFixed(1)}</em>` : ''}${m.is_sample ? html`<em class="tag">Sample film</em>` : ''}</p>`;
+  return html`<p class="facts">${m.language}<span></span>${m.genres.join(' / ') || 'Genre not listed'}<span></span>${length(m)}<span></span>${date(m.release_date)}
+    ${m.tmdb_rating ? html`<em class="tag">TMDB ${m.tmdb_rating.toFixed(1)}</em>` : ''}</p>`;
 }
 function banner(m, buttons) {
-  return html`<div class="film-top"><img class="film-bg" src="${m.backdrop || m.poster}" alt=""><div class="wrap film-head">${poster(m.poster, m.title + ' poster', 'film-poster')}
-    <div><h1>${m.title}</h1>${facts(m)}<p class="lead">${m.overview || 'No description is available yet.'}</p>${m.cast?.length ? html`<p class="cast"><b>Cast</b> ${m.cast.join(', ')}</p>` : ''}
+  return html`<div class="film-top"><div class="film-bg">${picture(m.backdrop || m.poster, m.art?.b, 2, '', true)}</div><div class="wrap film-head">${poster(m, 'film-poster')}
+    <div>${native(m)}<h1>${m.title}</h1>${facts(m)}<p class="lead">${m.overview || 'No description is available yet.'}</p>${m.cast?.length ? html`<p class="cast"><b>Cast</b> ${m.cast.join(', ')}</p>` : ''}
     <div class="row">${buttons}${m.trailer_key ? html`<button class="btn ghost" data-act="trailer" data-key="${m.trailer_key}" data-title="${m.title}">${icon('play')} Trailer</button>` : ''}</div></div></div></div>`;
 }
 const showButton = s => html`<button class="time" ${nav('seats', { show: s.show_id })} ${s.available ? '' : html`disabled`}>
@@ -51,7 +51,7 @@ function schedule({ data, city }) {
   const list = d.theatres.map(t => ({ ...t, shows: t.shows.filter(s => (!filter.language || s.language === filter.language) && (!filter.format || s.format === filter.format)) })).filter(t => t.shows.length);
   return html`<div class="days" role="group" aria-label="Date">${days.map((x, i) => html`<button data-act="day" data-i="${i}" aria-pressed="${x === d}"><small>${weekday(x.date)}</small><b>${Number(x.date.slice(8))}</b><small>${date(x.date, { month: 'short' })}</small></button>`)}</div>
     <div class="filters">${['language', 'format'].map(k => html`<label class="pick"><span>${k === 'language' ? 'Language' : 'Format'}</span><select id="s-${k}" data-change="show" data-key="${k}"><option value="">Any</option>${options(k).map(v => html`<option ${filter[k] === v ? html`selected` : ''}>${v}</option>`)}</select></label>`)}</div>
-    ${list.map(t => html`<article class="venue"><div><h3>${t.name}</h3><p>${t.address}</p><p class="chips">${t.amenities.map(a => html`<span>${a}</span>`)}</p></div>${showButtons(t.shows)}</article>`)}
+    ${list.map(t => html`<article class="venue"><div><h3>${t.name}</h3>${t.is_sample ? html`<span class="tag">Demo theatre</span>` : ''}<p>${t.address}</p><p class="chips">${t.amenities.map(a => html`<span>${a}</span>`)}</p></div>${showButtons(t.shows)}</article>`)}
     ${list.length ? '' : html`<p class="empty">No shows match those filters on this date.</p>`}`;
 }
 const detail = {
