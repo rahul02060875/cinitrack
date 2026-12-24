@@ -8,7 +8,7 @@ from services import auth, catalogue, layout
 
 AMENITIES = ["Parking", "Dolby Atmos", "Recliners", "Food Court", "EV Charging", "Wheelchair Access"]
 # Category is also written as a letter on every seat, so colour is never the only cue.
-SEAT_COLOURS = {"Silver": "#64748b", "Gold": "#b7791f", "Premium": "#8b5cf6", "Accessible": "#2563eb"}
+SEAT_COLOURS = {"Silver": "#5c7a75", "Gold": "#a86f12", "Premium": "#b8452b", "Accessible": "#2a72b8"}
 
 
 def _theatre_form(actor, theatres):
@@ -18,7 +18,7 @@ def _theatre_form(actor, theatres):
     chosen = st.selectbox("Theatre", options, index=min(1, len(options) - 1) if options[0] is None else 0,
                           format_func=lambda t: "Register a new theatre" if t is None else f"{t['name']} ({t['city']})")
     t = chosen or {"name": "", "address": "", "locality": "", "city": "Bengaluru", "latitude": 12.9716, "longitude": 77.5946,
-                   "amenities": [], "cancel_cutoff_hours": 4, "refund_percent": 80}
+                   "amenities": [], "cancel_cutoff_hours": 4, "refund_percent": 80, "counter_price": 20000}
     if t.get("is_sample"):
         st.caption("Sample theatre for demonstrations.")
     with st.form(f"theatre-{t.get('theatre_id')}"):
@@ -30,9 +30,11 @@ def _theatre_form(actor, theatres):
         values["latitude"] = b.number_input("Latitude", -90.0, 90.0, t["latitude"], format="%.5f")
         values["longitude"] = c.number_input("Longitude", -180.0, 180.0, t["longitude"], format="%.5f")
         values["amenities"] = st.multiselect("Facilities", AMENITIES, [x for x in t["amenities"] if x in AMENITIES])
-        a, b = st.columns(2)
+        a, b, c = st.columns(3)
         values["cancel_cutoff_hours"] = a.number_input("Cancellations close (hours before the show)", 0, 168, t["cancel_cutoff_hours"])
         values["refund_percent"] = b.number_input("Refund on cancellation (%)", 0, 100, t["refund_percent"])
+        values["counter_price"] = 100 * int(c.number_input("Counter ticket price (₹)", 1, 10000, t["counter_price"] // 100, step=10,
+                                                           help="Values the tickets you add by hand under Booking records."))
         if st.form_submit_button("Save theatre", type="primary"):
             attempt(lambda: catalogue.save_theatre(actor, values, t.get("theatre_id")), "Theatre saved.")
     if chosen and actor["role"] == "super_admin":
@@ -47,7 +49,7 @@ def _seat_plan(screen, seats):
         x, _, _ = layout.seat_position(s["row_index"], s["number"], screen["seats_per_row"])
         xs.append(x)
         ys.append(-s["row_index"])
-        colours.append(SEAT_COLOURS[s["category"]] if s["is_active"] else "#2b2950")
+        colours.append(SEAT_COLOURS[s["category"]] if s["is_active"] else "#24403b")
         texts.append(s["category"][0] if s["is_active"] else "×")
         hovers.append(f"{s['label']}: {s['category']}{'' if s['is_active'] else ' (closed)'}")
     figure = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=texts, hovertext=hovers, hoverinfo="text",
@@ -104,13 +106,13 @@ def _screens(actor, theatres):
 
 
 def _staff(actor, theatres):
-    st.dataframe(auth.list_admins(actor), hide_index=True, column_order=["full_name", "email", "role", "theatres"],
+    st.dataframe([{**a, "role": auth.ROLE_NAMES[a["role"]]} for a in auth.list_admins(actor)], hide_index=True, column_order=["full_name", "email", "role", "theatres"],
                  column_config={"full_name": "Name", "email": "Email", "role": "Role", "theatres": "Theatres"})
     with st.form("staff"):
-        st.markdown("**Assign a Theatre Admin**")
+        st.markdown("**Assign a Theatre Owner**")
         email = st.text_input("Email of an existing account")
         chosen = st.multiselect("Theatres they manage", theatres, format_func=lambda t: f"{t['name']} ({t['city']})")
-        st.caption("Leave the theatres empty to remove admin access.")
+        st.caption("They register as a customer first. Leave the theatres empty to turn the account back into a customer.")
         if st.form_submit_button("Save access", type="primary"):
             attempt(lambda: auth.set_theatre_admin(actor, email, [t["theatre_id"] for t in chosen]), "Access updated.")
 

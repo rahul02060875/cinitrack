@@ -3,11 +3,11 @@ import secrets
 
 import config
 from database import marks, now, one, query, transaction
-from services import layout, recommend
+from services import catalogue, layout, recommend
 from services.errors import AppError
 
 SHOW_SQL = """
-SELECT s.*, m.title, m.poster, m.backdrop, m.accent, m.runtime, m.is_sample AS movie_sample,
+SELECT s.*, m.title, m.title_local, m.poster, m.backdrop, m.art, m.trailer_key, m.accent, m.runtime,
        sc.name AS screen_name, sc.row_count, sc.seats_per_row,
        t.theatre_id, t.name AS theatre_name, t.address, t.locality, t.city,
        t.cancel_cutoff_hours, t.refund_percent, t.is_sample
@@ -19,7 +19,7 @@ def get_show(show_id):
     show = one(SHOW_SQL + "WHERE s.show_id=?", (show_id,))
     if not show:
         raise AppError("This show no longer exists.")
-    return show
+    return catalogue.with_art(show)
 
 
 def is_open(show):
@@ -237,7 +237,7 @@ def create_order(show_id, user_id, food=None, offer_code=None):
 # --- reading bookings ------------------------------------------------------
 _DETAIL_SQL = """
 SELECT d.*, u.full_name AS customer_name, u.email, s.show_date, s.show_time, s.starts_at,
-       s.language, s.format, m.movie_id, m.title, m.poster, m.backdrop, m.is_sample AS movie_sample,
+       s.language, s.format, m.movie_id, m.title, m.title_local, m.poster, m.backdrop, m.art,
        sc.name AS screen_name, t.theatre_id, t.name AS theatre_name, t.address, t.city,
        t.cancel_cutoff_hours, t.refund_percent, t.is_sample,
        k.code AS ticket_code, k.checked_in_at,
@@ -261,14 +261,15 @@ def get_detail(detail_id, user_id=None):
     row = one(_DETAIL_SQL + "WHERE d.detail_id=?", (detail_id,))
     if not row or (user_id is not None and row["user_id"] != user_id):
         raise AppError("Booking not found.")
+    catalogue.with_art(row)
     row["food"] = query("SELECT f.name, b.quantity, b.price FROM booking_food b "
                         "JOIN food_items f USING (item_id) WHERE b.detail_id=?", (detail_id,))
     return row
 
 
 def customer_bookings(user_id):
-    return query(_DETAIL_SQL + "WHERE d.user_id=? AND d.status NOT IN ('pending','expired') "
-                 "ORDER BY s.starts_at DESC", (user_id,))
+    return [catalogue.with_art(r) for r in query(
+        _DETAIL_SQL + "WHERE d.user_id=? AND d.status NOT IN ('pending','expired') ORDER BY s.starts_at DESC", (user_id,))]
 
 
 def theatre_bookings(theatre_ids, limit=2000):

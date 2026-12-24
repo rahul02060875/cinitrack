@@ -8,27 +8,58 @@ from services.errors import AppError
 
 
 # --- the mandatory assessment features -------------------------------------
-def booking_records():
+# Without theatre_ids they read the whole mandatory `bookings` table. With them,
+# they cover one owner's theatres, through the booking_sales view.
+def _records(theatre_ids):
+    if theatre_ids is None:
+        return "bookings", ()
+    return f"(SELECT * FROM booking_sales WHERE theatre_id IN ({marks(theatre_ids)}))", tuple(theatre_ids)
+
+
+def booking_records(theatre_ids=None):
     """Feature 2: view all records."""
+    source, params = _records(theatre_ids)
     return query("SELECT booking_id, customer_name, movie_name, show_date, ticket_count "
-                 "FROM bookings ORDER BY booking_id DESC")
+                 f"FROM {source} ORDER BY booking_id DESC", params)
 
 
-def total_tickets_sold():
+def total_tickets_sold(theatre_ids=None):
     """Feature 3."""
-    return one("SELECT COALESCE(SUM(ticket_count), 0) AS total FROM bookings")["total"]
+    source, params = _records(theatre_ids)
+    return one(f"SELECT COALESCE(SUM(ticket_count), 0) AS total FROM {source}", params)["total"]
 
 
-def movie_ticket_counts():
+def movie_ticket_counts(theatre_ids=None):
     """Feature 5."""
-    return query("SELECT movie_name, SUM(ticket_count) AS tickets FROM bookings "
-                 "GROUP BY movie_name ORDER BY tickets DESC, movie_name")
+    source, params = _records(theatre_ids)
+    return query(f"SELECT movie_name, SUM(ticket_count) AS tickets FROM {source} "
+                 "GROUP BY movie_name ORDER BY tickets DESC, movie_name", params)
 
 
-def most_booked_movie():
+def most_booked_movie(theatre_ids=None):
     """Feature 4: by ticket count, not by number of bookings."""
-    counts = movie_ticket_counts()
+    counts = movie_ticket_counts(theatre_ids)
     return counts[0] if counts else None
+
+
+def box_office(theatre_ids):
+    """Collection per film: how many customers and tickets, and what they paid.
+
+    Ticket money only (no food, fees or tax), after discounts, in paise.
+    Cancelled bookings are left out."""
+    return query(f"""
+        SELECT movie_name, COUNT(DISTINCT customer_key) AS customers, SUM(ticket_count) AS tickets,
+               SUM(CASE WHEN source='online' THEN collection ELSE 0 END) AS online,
+               SUM(CASE WHEN source='counter' THEN collection ELSE 0 END) AS counter,
+               SUM(collection) AS collection
+        FROM booking_sales WHERE is_cancelled=0 AND theatre_id IN ({marks(theatre_ids)})
+        GROUP BY movie_name ORDER BY collection DESC, movie_name""", tuple(theatre_ids))
+
+
+def customer_count(theatre_ids):
+    """Different customers with at least one booking that was not cancelled."""
+    return one(f"SELECT COUNT(DISTINCT customer_key) AS n FROM booking_sales WHERE is_cancelled=0 "
+               f"AND theatre_id IN ({marks(theatre_ids)})", tuple(theatre_ids))["n"]
 
 
 # --- theatre analytics -----------------------------------------------------

@@ -49,14 +49,18 @@ def _home(params, state):
     everything = catalogue.list_movies()
     theatres = location.find_theatres(state.city, state.location)
     next_show = next((f["shows"][0]["show_id"] for t in theatres for f in t["films"]), None)
-    featured = [m for m in films if m["is_featured"] and m["backdrop"]] or now_showing[:4]
+    # Newest first, so the hero opens on what people are asking for this week.
+    featured = sorted((m for m in now_showing if m["is_featured"] and m["backdrop"]),
+                      key=lambda m: m["release_date"] or "", reverse=True) or now_showing[:4]
+    season = [m for m in films if config.SPOTLIGHT in m["cast"]]
     return {
-        "featured": featured[:5], "now": now_showing, "trending": trending,
+        "featured": featured[:6], "now": now_showing, "trending": trending, "shows": catalogue.next_shows(state.city),
+        "season": {"star": config.SPOTLIGHT, "films": sorted(season, key=lambda m: m["release_date"] or "", reverse=True)},
         "upcoming": (sorted((m for m in films if m["upcoming"]), key=lambda m: m["release_date"])
                      + _without_catalogue(_tmdb("upcoming")))[:6],
         "languages": [{"name": lang, "count": sum(m["language"] == lang for m in everything)}
                       for lang in config.LANGUAGES],
-        "theatres": [{k: t[k] for k in ("theatre_id", "name", "locality", "distance_km", "formats", "min_price")}
+        "theatres": [{k: t[k] for k in ("theatre_id", "name", "locality", "distance_km", "formats", "min_price", "is_sample")}
                      for t in theatres[:6]],
         "near": "you" if state.location else "the centre",
         "offers": booking.list_offers(), "next_show": next_show, "favourites": _favourites(state, "movie")}
@@ -96,8 +100,10 @@ def _theatres(params, state):
 
 
 def _access(params, state):
-    posters = [m["poster"] for m in catalogue.list_movies() if m["poster"]][:10]
-    return {"posters": posters, "error": state.form_error, "sent": state.reset_email}
+    films = [{k: m[k] for k in ("title", "title_local", "language", "poster", "art", "accent")}
+             for m in catalogue.list_movies() if m["poster"]]
+    return {"films": films[:12], "error": state.form_error, "sent": state.reset_email,
+            "as_owner": params.get("as") == "owner"}
 
 
 def _seats(params, state):

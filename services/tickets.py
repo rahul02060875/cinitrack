@@ -82,9 +82,9 @@ def check_in(actor, code):
 # --- PDF -------------------------------------------------------------------
 @lru_cache(maxsize=64)
 def _poster_bytes(poster):
-    """Poster from our own frontend folder or TMDB's image server only."""
+    """Poster from our own frontend folder, TMDB or YouTube's still server only."""
     try:
-        if poster.startswith("https://image.tmdb.org/"):
+        if poster.startswith(("https://image.tmdb.org/", "https://i.ytimg.com/vi/")):
             reply = requests.get(poster, timeout=8)
             reply.raise_for_status()
             return reply.content
@@ -94,6 +94,24 @@ def _poster_bytes(poster):
     except requests.RequestException:
         pass
     return None
+
+
+def _portrait(poster, crop):
+    """The poster as a 2:3 picture. Wide trailer stills are cropped around their subject."""
+    raw = _poster_bytes(poster)
+    if not raw:
+        return None
+    try:
+        image = Image.open(io.BytesIO(raw)).convert("RGB")
+    except OSError:
+        return None
+    width, height = image.size
+    if width > height:
+        top, bottom = round(height * crop.get("top", 0)), round(height * (1 - crop.get("bottom", 0)))
+        slice_width = round((bottom - top) * 2 / 3)
+        left = min(max(0, round(width * crop.get("x", .5) - slice_width / 2)), width - slice_width)
+        image = image.crop((left, top, left + slice_width, bottom))
+    return image
 
 
 def _latin(text):
@@ -113,26 +131,22 @@ def ticket_pdf(detail):
     buffer = io.BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=(width, height))
     pdf.setTitle(f"CineTrack ticket {detail['reference']}")
-    ink, violet, crimson = HexColor("#0a0a16"), HexColor("#a78bfa"), HexColor("#e11d48")
-    pale, dim = HexColor("#f5f3ff"), HexColor("#a5a3c0")
+    ink, marigold = HexColor("#0b1f1b"), HexColor("#ffb52e")
+    pale, dim = HexColor("#f3ede0"), HexColor("#a9bdb3")
     pdf.setFillColor(ink)
     pdf.rect(0, 0, width, height, stroke=0, fill=1)
-    pdf.linearGradient(0, height, width, height, (HexColor("#7c3aed"), crimson), extend=False)
+    pdf.setFillColor(marigold)
+    pdf.rect(0, height - 6, width, 6, stroke=0, fill=1)
 
-    # The gradient fills the page, so repaint everything below the top band.
-    pdf.setFillColor(ink)
-    pdf.rect(0, 0, width, height - 6, stroke=0, fill=1)
-
-    image = _poster_bytes(detail["poster"])
+    image = _portrait(detail["poster"], detail["art"].get("p", {}))
     if image:
-        pdf.drawImage(ImageReader(io.BytesIO(image)), 24, 45, 160, 240,
-                      preserveAspectRatio=True, anchor="c")
+        pdf.drawImage(ImageReader(image), 24, 45, 160, 240, preserveAspectRatio=True, anchor="c")
     else:
-        pdf.setFillColor(HexColor("#1b1836"))
+        pdf.setFillColor(HexColor("#143530"))
         pdf.rect(24, 45, 160, 240, stroke=0, fill=1)
 
     left, y = 208, 288
-    pdf.setFillColor(violet)
+    pdf.setFillColor(marigold)
     pdf.setFont("Helvetica-Bold", 9)
     pdf.drawString(left, y, "CINETRACK 3D")
     pdf.setFillColor(pale)
@@ -168,7 +182,7 @@ def ticket_pdf(detail):
     field(left, 90, "CUSTOMER", detail["customer_name"])
     field(left + 160, 90, "AMOUNT PAID", rupees(detail["total"]))
 
-    pdf.setStrokeColor(HexColor("#3b3765"))
+    pdf.setStrokeColor(HexColor("#2f5a52"))
     pdf.setDash(4, 4)
     pdf.line(538, 24, 538, height - 24)
     pdf.setDash()
@@ -187,7 +201,7 @@ def ticket_pdf(detail):
     note = {"simulator": "SIMULATED PAYMENT: NO MONEY WAS CHARGED",
             "razorpay_test": "RAZORPAY TEST MODE: NO MONEY WAS CHARGED"}.get(detail["provider"])
     if note:
-        pdf.setFillColor(HexColor("#fbbf24"))
+        pdf.setFillColor(marigold)
         pdf.setFont("Helvetica-Bold", 7.5)
         pdf.drawString(left, 26, note + ("  |  SAMPLE THEATRE" if detail["is_sample"] else ""))
     pdf.showPage()

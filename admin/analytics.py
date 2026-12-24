@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from admin.shared import RAMP, VIOLET, bars, chart, csv_button, percent, rupees
+from admin.shared import ACCENT, RAMP, bars, chart, csv_button, percent, rupees
 from models import forecast
 from services import analytics
 
@@ -28,7 +28,7 @@ def _revenue(orders):
     sums = orders.groupby("date" if unit == "Day" else "month")["revenue"].sum()
     if unit == "Day" and len(sums) > 1:
         sums = sums.reindex(pd.date_range(min(sums.index), max(sums.index)).date, fill_value=0)
-        figure = go.Figure(go.Scatter(x=list(sums.index), y=sums.values, mode="lines+markers", line=dict(color=VIOLET, width=2),
+        figure = go.Figure(go.Scatter(x=list(sums.index), y=sums.values, mode="lines+markers", line=dict(color=ACCENT, width=2),
                                       marker=dict(size=8), hovertemplate="%{x|%d %b}: ₹%{y:,.0f}<extra></extra>"))
         figure.update_layout(hovermode="x")
         figure.update_yaxes(tickprefix="₹", rangemode="tozero")
@@ -61,7 +61,7 @@ def render(actor, theatre_ids):
     with right:
         st.subheader("Revenue by theatre")
         by_hall = orders.groupby("theatre")["revenue"].sum().sort_values(ascending=False)
-        bars([n.replace("CineTrack Sample: ", "") for n in by_hall.index], by_hall.values, "%{y}: ₹%{x:,.0f}", horizontal=True,
+        bars([n.replace("CineTrack ", "") for n in by_hall.index], by_hall.values, "%{y}: ₹%{x:,.0f}", horizontal=True,
              text=[rupees(round(v)) for v in by_hall.values])
 
     st.subheader("Revenue over time")

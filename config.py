@@ -35,6 +35,10 @@ SUPERADMIN_PASSWORD = os.getenv("SUPERADMIN_PASSWORD", "")
 MIN_PASSWORD_LENGTH = 8
 SESSION_HOURS = 12
 DEMO_DATA = _flag("DEMO_DATA")
+DEMO_CUSTOMER_EMAIL = os.getenv("DEMO_CUSTOMER_EMAIL", "").strip().lower()      # created with the demo data
+DEMO_CUSTOMER_PASSWORD = os.getenv("DEMO_CUSTOMER_PASSWORD", "")
+DEMO_OWNER_EMAIL = os.getenv("DEMO_OWNER_EMAIL", "").strip().lower()
+DEMO_OWNER_PASSWORD = os.getenv("DEMO_OWNER_PASSWORD", "")
 
 # --- booking rules ---------------------------------------------------------
 SEAT_LOCK_SECONDS = 5 * 60
@@ -44,6 +48,7 @@ TURNAROUND_MINUTES = 20             # cleaning gap between shows on one screen
 SEAT_CATEGORIES = ("Silver", "Gold", "Premium", "Accessible")
 SCREEN_FORMATS = ("2D", "3D", "Premium 2D", "Premium 3D")
 LANGUAGES = ("English", "Kannada", "Hindi", "Telugu", "Tamil", "Malayalam")
+SPOTLIGHT = "Darshan"                # home page season: every film with this actor
 CITIES = {                          # name: (latitude, longitude)
     "Bengaluru": (12.9716, 77.5946),
     "Mysuru": (12.2958, 76.6394),

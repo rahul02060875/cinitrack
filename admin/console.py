@@ -1,8 +1,8 @@
-"""Admin shell: access check, six-section navigation and routing."""
+"""Console for theatre owners and Super Admins: access check, navigation and routing."""
 import streamlit as st
 
 from admin import analytics, bookings, dashboard, payments, programme, venues
-from services import auth
+from services import auth, catalogue
 from services.errors import AccessDenied
 
 SECTIONS = {"Dashboard": dashboard, "Movies and Shows": programme, "Theatre and Screens": venues, "Bookings": bookings,
@@ -10,9 +10,19 @@ SECTIONS = {"Dashboard": dashboard, "Movies and Shows": programme, "Theatre and 
 CSS = """<style>
 header[data-testid="stHeader"], footer {display:none}
 .stMainBlockContainer {padding-top:1.6rem; max-width:1280px}
-[data-testid="stMetric"] {background:#13122a; padding:16px 18px; border-radius:14px}
-h1 {font-size:2rem !important; padding:0 !important}
+[data-testid="stMetric"] {background:#0f2a26; padding:16px 18px; border-radius:12px; border-top:2px solid #ffb52e}
+[data-testid="stMetricValue"] {font-variation-settings:"wdth" 110; font-weight:650}
+h1 {font-size:2.1rem !important; padding:0 !important; font-variation-settings:"wdth" 118; font-weight:750 !important}
 </style>"""
+
+
+def _keep_signed_in(state):
+    """An owner arrives here straight from the login page, before the portal could store the session cookie."""
+    command = state.command
+    if command and command["kind"] == "session" and command["token"]:
+        state.command = None
+        st.html(f"<script>document.cookie='cinetrack_session={command['token']}; path=/; max-age={command['max_age']}; "
+                "SameSite=Strict'</script>", unsafe_allow_javascript=True)
 
 
 def run(state):
@@ -23,10 +33,12 @@ def run(state):
         state.page = "home"
         st.rerun()
     st.html(CSS)
+    _keep_signed_in(state)
     left, middle, right = st.columns([6, 2, 1.2], vertical_alignment="center")
-    left.title("CineTrack administration")
-    middle.caption(f"{actor['full_name']} · {'Super Admin' if actor['role'] == 'super_admin' else 'Theatre Admin'}")
-    if right.button("Exit", width="stretch", help="Back to the customer portal"):
+    names = [t["name"] for t in catalogue.managed_theatres(actor)]
+    left.title("CineTrack administration" if actor["role"] == "super_admin" else names[0] if len(names) == 1 else "My theatres")
+    middle.caption(f"{actor['full_name']} · {auth.ROLE_NAMES[actor['role']]}")
+    if right.button("Exit", width="stretch", help="Back to the customer site"):
         state.page, state.params = "home", {}
         st.rerun()
     section = st.segmented_control("Section", list(SECTIONS), default="Dashboard", key="admin_section",

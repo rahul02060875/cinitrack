@@ -101,16 +101,21 @@ def _nav(state, data):
     _goto(state, page, **clean)
 
 
-def _signed_in(state, user):
+def _signed_in(state, user, to_console=False):
     state.user, state.token = user, auth.start_session(user)
     _command(state, "session", token=state.token, max_age=config.SESSION_HOURS * 3600)
+    if to_console:
+        state.after_login = None
+        return _admin(state, {})
     page, params = state.after_login or ("home", {})
     state.after_login = None
     _goto(state, page, **params)
 
 
 def _login(state, data):
-    _signed_in(state, auth.login(data.get("email"), data.get("password")))
+    as_owner = data.get("as") == "owner"
+    state.params = {"as": "owner"} if as_owner else {}          # keep the chosen tab if the login fails
+    _signed_in(state, auth.login(data.get("email"), data.get("password"), as_owner), to_console=as_owner)
 
 
 def _register(state, data):
@@ -317,7 +322,7 @@ def run(state):
     event = cinetrack_ui.render({
         "page": state.page, "params": state.params, "data": data, "ack": state.handled, "now": now(),
         "user": user and {**{k: user[k] for k in ("full_name", "email", "mobile")},
-                          "is_admin": user["role"] in auth.ADMIN_ROLES},
+                          "role": user["role"], "role_name": auth.ROLE_NAMES[user["role"]]},
         "city": state.city, "cities": list(config.CITIES), "location": state.location,
         "toast": state.toast, "command": state.command,
         "config": {"languages": config.LANGUAGES, "payment_mode": gateways.mode(), "tmdb": tmdb.enabled(),

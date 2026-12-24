@@ -69,13 +69,15 @@ def _films(actor):
     films = query("SELECT * FROM movies ORDER BY title")
     choice = st.selectbox("Film", [None, *films],
                           format_func=lambda f: "Add a new film" if f is None else f["title"])
-    film = choice or {"title": "", "overview": "", "genres": "", "language": "English", "runtime": 120, "release_date": None,
+    film = choice or {"title": "", "overview": "", "genres": "", "title_local": "", "language": "English", "runtime": 120,
+                      "runtime_confirmed": 1, "release_date": None,
                       "cast_names": "", "poster": "", "backdrop": "", "trailer_key": "", "is_featured": 0, "is_active": 1}
     with st.form(f"film-{film.get('movie_id')}"):
-        a, b, c = st.columns([2, 1, 1])
+        a, b, c, d = st.columns([2, 2, 1, 1])
         values = {"title": a.text_input("Title", film["title"], max_chars=200)}
-        values["language"] = b.selectbox("Language", config.LANGUAGES, config.LANGUAGES.index(film["language"]))
-        values["runtime"] = int(c.number_input("Runtime (minutes)", 1, 600, film["runtime"]))
+        values["title_local"] = b.text_input("Title in its own script", film["title_local"], max_chars=200)
+        values["language"] = c.selectbox("Language", config.LANGUAGES, config.LANGUAGES.index(film["language"]))
+        values["runtime"] = int(d.number_input("Runtime (minutes)", 1, 600, film["runtime"]))
         values["overview"] = st.text_area("Description", film["overview"], max_chars=2000)
         a, b, c = st.columns([2, 2, 1])
         values["genres"] = a.text_input("Genres, separated by commas", film["genres"])
@@ -86,9 +88,10 @@ def _films(actor):
         values["poster"] = a.text_input("Poster URL (https)", film["poster"])
         values["backdrop"] = b.text_input("Backdrop URL (https)", film["backdrop"])
         values["trailer_key"] = c.text_input("YouTube video id", film["trailer_key"])
-        a, b = st.columns(2)
+        a, b, c = st.columns(3)
         values["is_featured"] = int(a.checkbox("Feature on the home page", bool(film["is_featured"])))
         values["is_active"] = int(b.checkbox("Visible to customers", bool(film["is_active"])))
+        values["runtime_confirmed"] = int(c.checkbox("Runtime is confirmed", bool(film["runtime_confirmed"])))
         if st.form_submit_button("Save film", type="primary"):
             attempt(lambda: catalogue.save_movie(actor, values, film.get("movie_id")), "Film saved.")
 

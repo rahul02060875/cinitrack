@@ -99,6 +99,32 @@ def details(tmdb_id):
     return film
 
 
+def dress_catalogue():
+    """Give films without a TMDB id their official poster and rating.
+
+    Runs at start-up when a token is set. Best effort: a film TMDB does not know
+    keeps the pictures it has."""
+    if not enabled():
+        return 0
+    from database import query
+    dressed = 0
+    try:
+        for film in query("SELECT movie_id, title, language, release_date FROM movies WHERE tmdb_id IS NULL"):
+            year = (film["release_date"] or "")[:4]
+            match = next((f for f in search(film["title"]) if f["title"].lower() == film["title"].lower()
+                          and f["language"] == film["language"] and f["release_date"][:4] == year), None)
+            if not match or not match["poster"] or one("SELECT 1 FROM movies WHERE tmdb_id=?", (match["tmdb_id"],)):
+                continue
+            with transaction() as db:
+                db.execute("UPDATE movies SET tmdb_id=?, tmdb_rating=?, poster=?, backdrop=COALESCE(NULLIF(?,''), backdrop) "
+                           "WHERE movie_id=?", (match["tmdb_id"], match["tmdb_rating"], match["poster"], match["backdrop"],
+                                                film["movie_id"]))
+            dressed += 1
+    except AppError:
+        pass
+    return dressed
+
+
 def import_movie(actor, tmdb_id):
     """Copy a TMDB film into the catalogue so that shows can be scheduled."""
     from services import catalogue

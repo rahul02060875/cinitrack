@@ -19,6 +19,7 @@ _DUMMY_HASH = _hasher.hash("not-a-real-password")
 _USER_SQL = ("SELECT u.user_id, u.full_name, u.email, u.mobile, u.is_active, r.name AS role "
              "FROM users u JOIN user_roles r USING (role_id) ")
 ADMIN_ROLES = ("theatre_admin", "super_admin")
+ROLE_NAMES = {"customer": "Customer", "theatre_admin": "Theatre Owner", "super_admin": "Super Admin"}
 
 
 # --- validation ------------------------------------------------------------
@@ -74,7 +75,8 @@ def register(full_name, email, mobile, password, role="customer"):
     return get_user(user_id)
 
 
-def login(email, password):
+def login(email, password, as_owner=False):
+    """Check a password. `as_owner` is the Theatre Owner tab of the login page."""
     email = str(email or "").strip().lower()
     key = f"login:{email[:254]}"
     ratelimit.check(key, limit=5, window_seconds=900)
@@ -84,7 +86,10 @@ def login(email, password):
     if not (row and valid and row["is_active"]):
         raise AppError("Email or password is incorrect.")
     ratelimit.clear(key)
-    return get_user(row["user_id"])
+    user = get_user(row["user_id"])
+    if as_owner and user["role"] not in ADMIN_ROLES:
+        raise AppError("This is a customer account. Use the Customer tab to log in.")
+    return user
 
 
 def get_user(user_id):
@@ -228,7 +233,7 @@ def list_admins(actor):
 
 
 def set_theatre_admin(actor, email, theatre_ids):
-    """Make an existing account a Theatre Admin of exactly these theatres."""
+    """Make an existing account the Theatre Owner of exactly these theatres."""
     actor = require_super_admin(actor)
     row = one(_USER_SQL + "WHERE u.email=?", (_clean_email(email),))
     if not row:

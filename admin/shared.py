@@ -4,9 +4,9 @@ import streamlit as st
 
 from services.errors import AppError
 
-VIOLET = "#9b7bf7"
-RAMP = [[0, "#1d1a3a"], [0.35, "#4c3a99"], [0.7, "#8b6cf0"], [1, "#ded4ff"]]      # one hue, dark to light
-INK, DIM, GRID = "#f4f2ff", "#b3b0cf", "#2b2950"
+ACCENT = "#e8a02c"
+RAMP = [[0, "#16352f"], [0.35, "#6b4d1c"], [0.7, "#d18f25"], [1, "#ffe3ad"]]      # quiet to busy, dark to light
+INK, DIM, GRID = "#f3ede0", "#a9bdb3", "#24504a"
 
 
 def attempt(action, success):
@@ -46,8 +46,8 @@ def csv_button(rows, name, label="Export CSV"):
 def chart(figure, height=320, value_axis="y"):
     figure.update_layout(
         height=height, margin=dict(l=8, r=8, t=8, b=8), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Manrope, system-ui, sans-serif", color=DIM, size=13), showlegend=False, bargap=0.35,
-        hoverlabel=dict(bgcolor="#1d1a3a", bordercolor=GRID, font=dict(color=INK)))
+        font=dict(family="Anek Latin, system-ui, sans-serif", color=DIM, size=14), showlegend=False, bargap=0.35,
+        hoverlabel=dict(bgcolor="#143530", bordercolor=GRID, font=dict(color=INK)))
     # Gridlines only help along the axis that carries the values.
     figure.update_xaxes(gridcolor=GRID, zeroline=False, automargin=True, **({} if value_axis == "x" else {"showgrid": False}))
     figure.update_yaxes(gridcolor=GRID, zeroline=False, automargin=True, **({} if value_axis == "y" else {"showgrid": False}))
@@ -62,7 +62,7 @@ def bars(labels, values, hover, horizontal=False, height=320, text=None):
         labels, values = labels[::-1], values[::-1]
         text = text[::-1] if text else None
     axes = dict(x=values, y=labels, orientation="h") if horizontal else dict(x=labels, y=values)
-    figure = go.Figure(go.Bar(**axes, marker=dict(color=VIOLET, cornerradius=4), hovertemplate=hover + "<extra></extra>",
+    figure = go.Figure(go.Bar(**axes, marker=dict(color=ACCENT, cornerradius=4), hovertemplate=hover + "<extra></extra>",
                               text=text, textposition="outside", textfont=dict(color=INK), cliponaxis=False))
     if horizontal:
         # Leave room on the right so the longest bar's label is not cut off.

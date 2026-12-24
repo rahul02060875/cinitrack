@@ -7,26 +7,34 @@ from services import analytics, booking, catalogue, payments, tickets
 from services.errors import AppError
 
 
-def _register(actor):
+def _register(actor, theatre_ids):
     """Mandatory features 1 and 2: add and view records in `bookings`."""
+    boss = actor["role"] == "super_admin"
+    halls = ([None] if boss else []) + catalogue.managed_theatres(actor)
     with st.form("record", clear_on_submit=True):
-        st.markdown("**Add a booking record**")
+        st.markdown("**Add record**")
         a, b, c, d = st.columns([2, 2, 1, 1])
         name = a.text_input("Customer name", max_chars=80)
-        movie = b.text_input("Movie name", max_chars=200)
+        movie = b.selectbox("Movie name", [m["title"] for m in catalogue.list_movies()], index=None,
+                            placeholder="Choose or type a film", accept_new_options=True)
         day = c.date_input("Show date")
-        count = d.number_input("Tickets", 1, 500, 1)
+        count = d.number_input("Ticket count", 1, 500, 1)
+        hall = halls[0]
+        if len(halls) > 1:
+            hall = st.selectbox("Theatre", halls, format_func=lambda t: "Not linked to a theatre" if t is None else
+                                f"{t['name']} ({paise(t['counter_price'])} a ticket)")
         if st.form_submit_button("Add record", type="primary"):
-            attempt(lambda: catalogue.add_booking_record(actor, name, movie, day.isoformat(), int(count)),
-                    "Booking record {} added.")
-    st.caption("For counter sales. Online bookings add their own record when payment is verified.")
-    rows = analytics.booking_records()
+            attempt(lambda: catalogue.add_booking_record(actor, name, movie or "", day.isoformat(), int(count),
+                                                         hall and hall["theatre_id"]), "Booking record {} added.")
+    st.caption("For counter sales, valued at the theatre's counter ticket price. Online bookings add their own record when "
+               "payment is verified.")
+    rows = analytics.booking_records(None if boss else theatre_ids)
     if not rows:
         st.info("No booking records yet.")
         return
     st.dataframe(pd.DataFrame(rows), hide_index=True, height=380, column_config={
-        "booking_id": "Booking ID", "customer_name": "Customer", "movie_name": "Movie", "show_date": "Show date",
-        "ticket_count": "Tickets"})
+        "booking_id": "Booking ID", "customer_name": "Customer name", "movie_name": "Movie name", "show_date": "Show date",
+        "ticket_count": "Ticket count"})
     csv_button(rows, "booking-records")
 
 
@@ -89,14 +97,12 @@ def _check_in(actor):
 
 
 def render(actor, theatre_ids):
-    names = (["Booking records"] if actor["role"] == "super_admin" else []) + ["Online bookings", "Cancellation requests", "Ticket check-in"]
-    tabs = dict(zip(names, st.tabs(names)))
-    if "Booking records" in tabs:
-        with tabs["Booking records"]:
-            _register(actor)
-    with tabs["Online bookings"]:
+    records, online, requests, entry = st.tabs(["Booking records", "Online bookings", "Cancellation requests", "Ticket check-in"])
+    with records:
+        _register(actor, theatre_ids)
+    with online:
         _orders(theatre_ids)
-    with tabs["Cancellation requests"]:
+    with requests:
         _requests(actor, theatre_ids)
-    with tabs["Ticket check-in"]:
+    with entry:
         _check_in(actor)

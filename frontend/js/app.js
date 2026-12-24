@@ -18,7 +18,7 @@ function drawNav() {
     <button class="logo" ${nav('home')} aria-label="CineTrack 3D, home"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M3 9 17 2l14 7v16l-14 7L3 25Z"/><path class="beam" d="m13 11 10 6-10 6Z"/></svg><b>CineTrack</b><i>3D</i></button>
     <nav aria-label="Main"><button class="icon-btn burger" data-act="burger" aria-label="Menu" aria-expanded="false">${icon('menu')}</button>
       <div class="links">${NAV.map(([id, label]) => html`<button ${nav(id)} ${active === id ? html`aria-current="page"` : ''}>${label}</button>`)}
-      ${user?.is_admin ? html`<button ${nav('admin')}>Admin</button>` : ''}</div></nav>
+      ${user && user.role !== 'customer' ? html`<button ${nav('admin')}>${user.role === 'super_admin' ? 'Admin' : 'My theatre'}</button>` : ''}</div></nav>
     <form class="find" data-form="find" role="search"><label for="find-q" class="sr">Search films</label>${icon('search')}<input id="find-q" name="q" maxlength="80" placeholder="Search films" value="${props.params.q || ''}"></form>
     <label class="city">${icon('pin')}<span class="sr">City</span><select id="city" data-change="city">${cities.map(c => html`<option ${c === city ? html`selected` : ''}>${c}</option>`)}</select></label>
     ${user ? html`<button class="btn small ghost who" ${nav('account', { tab: 'profile' })}>${icon('user')}<span>${user.full_name.split(' ')[0]}</span></button>`

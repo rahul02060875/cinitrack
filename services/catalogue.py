@@ -1,4 +1,5 @@
 """Films, theatres, screens and shows: customer reads and admin writes."""
+import json
 import re
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -23,8 +24,16 @@ def _open_after():
 
 
 # --- customer reads --------------------------------------------------------
+def with_art(movie):
+    """Crop hints for trailer stills: {"b": backdrop, "p": poster}."""
+    if movie.get("art") is not None:
+        movie["art"] = json.loads(movie["art"] or "{}")
+    return movie
+
+
 def _shape(movie):
     movie["genres"], movie["cast"] = _split(movie["genres"]), _split(movie.pop("cast_names"))
+    with_art(movie)
     return movie
 
 
@@ -66,7 +75,7 @@ def similar_movies(movie, city, limit=4):
 def _show_rows(where, params):
     rows = query(f"""
         SELECT s.show_id, s.movie_id, s.show_date, s.show_time, s.starts_at, s.language, s.format,
-               m.title, m.poster, t.theatre_id, sc.name AS screen_name,
+               m.title, m.title_local, m.poster, m.art, t.theatre_id, t.locality, sc.name AS screen_name,
                (SELECT COUNT(*) FROM seats x WHERE x.screen_id=s.screen_id AND x.is_active=1) AS capacity,
                (SELECT COUNT(*) FROM booking_seats b WHERE b.show_id=s.show_id AND b.status='confirmed')
              + (SELECT COUNT(*) FROM seat_reservations r WHERE r.show_id=s.show_id
@@ -82,6 +91,7 @@ def _show_rows(where, params):
         for p in query(f"SELECT * FROM show_prices WHERE show_id IN ({marks(chunk)}) ORDER BY price", chunk):
             prices.setdefault(p["show_id"], {})[p["category"]] = p["price"]
     for row in rows:
+        with_art(row)
         row["prices"] = prices.get(row["show_id"], {})
         row["available"] = max(0, row["capacity"] - row.pop("taken"))
     return rows
@@ -104,6 +114,16 @@ def movie_shows(movie_id, city):
             for day, groups in days.items()]
 
 
+def next_shows(city, limit=4):
+    """{movie_id: the next few open shows in a city}."""
+    found = {}
+    for show in _show_rows("t.city=?", (city,)):
+        mine = found.setdefault(show["movie_id"], [])
+        if len(mine) < limit:
+            mine.append({k: show[k] for k in ("show_id", "show_date", "show_time", "locality", "format", "available")})
+    return found
+
+
 def theatres_with_shows(city):
     theatres = [_theatre(t) for t in
                 query("SELECT * FROM theatres WHERE city=? AND is_active=1", (city,))]
@@ -122,7 +142,8 @@ def theatres_with_shows(city):
         for show in shows:
             if show["show_date"] == next_day:
                 film = films.setdefault(show["movie_id"], {
-                    "movie_id": show["movie_id"], "title": show["title"], "poster": show["poster"], "shows": []})
+                    "movie_id": show["movie_id"], "title": show["title"], "poster": show["poster"], "art": show["art"],
+                    "shows": []})
                 film["shows"].append(show)
         theatre["films"] = list(films.values())
     return theatres
@@ -145,8 +166,9 @@ def toggle_favourite(user_id, kind, target_id):
 
 def favourite_items(user_id):
     return {
-        "movies": query("SELECT m.movie_id, m.title, m.poster, m.language FROM favourites f "
-                        "JOIN movies m ON m.movie_id=f.target_id WHERE f.user_id=? AND f.kind='movie'", (user_id,)),
+        "movies": [with_art(m) for m in query(
+            "SELECT m.movie_id, m.title, m.title_local, m.poster, m.art, m.language FROM favourites f "
+            "JOIN movies m ON m.movie_id=f.target_id WHERE f.user_id=? AND f.kind='movie'", (user_id,))],
         "theatres": query("SELECT t.theatre_id, t.name, t.locality, t.city FROM favourites f "
                           "JOIN theatres t ON t.theatre_id=f.target_id WHERE f.user_id=? AND f.kind='theatre'",
                           (user_id,))}
@@ -157,7 +179,8 @@ def save_movie(actor, values, movie_id=None):
     """Create or update a film. `values` holds column names and new values."""
     actor = auth.require_super_admin(actor)      # films are shared by every theatre
     allowed = {"tmdb_id", "title", "overview", "genres", "language", "runtime", "release_date", "cast_names",
-               "poster", "backdrop", "trailer_key", "tmdb_rating", "is_featured", "is_active", "accent"}
+               "poster", "backdrop", "trailer_key", "tmdb_rating", "is_featured", "is_active", "accent",
+               "title_local", "art", "runtime_confirmed"}
     values = {k: v for k, v in values.items() if k in allowed}
     if "title" in values and not str(values["title"]).strip():
         raise AppError("Enter a film title.")
@@ -197,17 +220,18 @@ def save_theatre(actor, values, theatre_id=None):
         raise AppError(f"Those coordinates are more than 100 km from {values['city']}. Check them.")
     row = (values["name"].strip(), values["address"].strip(), values["locality"].strip(), values["city"],
            float(values["latitude"]), float(values["longitude"]), ",".join(values.get("amenities", [])),
-           int(values.get("cancel_cutoff_hours", 4)), int(values.get("refund_percent", 80)))
+           int(values.get("cancel_cutoff_hours", 4)), int(values.get("refund_percent", 80)),
+           int(values.get("counter_price", 20000)))
     try:
         with transaction() as db:
             if theatre_id:
                 db.execute("UPDATE theatres SET name=?,address=?,locality=?,city=?,latitude=?,longitude=?,"
-                           "amenities=?,cancel_cutoff_hours=?,refund_percent=? WHERE theatre_id=?",
+                           "amenities=?,cancel_cutoff_hours=?,refund_percent=?,counter_price=? WHERE theatre_id=?",
                            (*row, theatre_id))
             else:
                 theatre_id = db.execute(
                     "INSERT INTO theatres (name,address,locality,city,latitude,longitude,amenities,"
-                    "cancel_cutoff_hours,refund_percent) VALUES (?,?,?,?,?,?,?,?,?)", row).lastrowid
+                    "cancel_cutoff_hours,refund_percent,counter_price) VALUES (?,?,?,?,?,?,?,?,?,?)", row).lastrowid
             audit.record(db, actor, "save", "theatre", theatre_id, row[0])
     except sqlite3.IntegrityError:
         raise AppError("A theatre with this name already exists in that city, or a value is out of range.") from None
@@ -373,9 +397,16 @@ def set_prices(actor, show_id, prices):
 
 
 # --- mandatory assessment feature 1: add a booking record -------------------
-def add_booking_record(actor, customer_name, movie_name, show_date, ticket_count):
-    """Insert a row straight into the mandatory `bookings` table (box office)."""
-    actor = auth.require_super_admin(actor)
+def add_booking_record(actor, customer_name, movie_name, show_date, ticket_count, theatre_id=None):
+    """Insert a row straight into the mandatory `bookings` table (box office).
+
+    A theatre owner records sales for a theatre they manage, valued at that
+    theatre's counter price. Only a Super Admin may leave the theatre out."""
+    actor = auth.require_admin(actor)
+    if theatre_id is not None:
+        actor = auth.require_theatre(actor, theatre_id)
+    elif actor["role"] != "super_admin":
+        raise AppError("Choose the theatre that sold the tickets.")
     customer_name, movie_name = str(customer_name).strip(), str(movie_name).strip()
     if not customer_name or not movie_name:
         raise AppError("Enter a customer name and a movie name.")
@@ -389,7 +420,10 @@ def add_booking_record(actor, customer_name, movie_name, show_date, ticket_count
         booking_id = db.execute(
             "INSERT INTO bookings (customer_name, movie_name, show_date, ticket_count) VALUES (?,?,?,?)",
             (customer_name, movie_name, show_date, ticket_count)).lastrowid
-        audit.record(db, actor, "create", "booking_record", booking_id)
+        if theatre_id is not None:
+            db.execute("INSERT INTO counter_sales SELECT ?, theatre_id, counter_price FROM theatres WHERE theatre_id=?",
+                       (booking_id, theatre_id))
+        audit.record(db, actor, "create", "booking_record", booking_id, f"theatre {theatre_id}")
     return booking_id
 
 
