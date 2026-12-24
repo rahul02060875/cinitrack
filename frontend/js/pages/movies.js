@@ -1,4 +1,5 @@
-import { $, $$, clock, date, html, icon, length, money, movieCard, native, nav, picture, poster, trailer, weekday } from '../ui.js';
+import { $, $$, clock, date, html, icon, length, money, movieCard, native, nav, picture, poster, weekday } from '../ui.js';
+import { trailer } from '../trailer.js';
 
 /* --- catalogue ----------------------------------------------------------- */
 const pick = { genre: '', language: '', when: '' };

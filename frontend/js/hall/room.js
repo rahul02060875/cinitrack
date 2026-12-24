@@ -8,6 +8,9 @@ import { light, painted } from './materials.js';
 export const loadModel = url => new GLTFLoader().loadAsync(url);
 const SIZES = [[10, 12], [8, 10], [12, 16]];                        // the halls that have been built and lit
 
+/** Adds light and leaves the canvas's alpha alone, so the trailer behind the screen is never covered. */
+const GLOW = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+
 export class Room {
   constructor(hall, mats) {
     const r = hall.room; Object.assign(this, { hall, r, mats, W: r.width, D: hall.depth, top: hall.top, group: new THREE.Group(), lamps: [] }); hall.scene.add(this.group);
@@ -38,7 +41,7 @@ export class Room {
     this.hall.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(sw, sh).translate(0, y, .16), this.picture));
     // Light spilling off the bright picture into the dark around it
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(sw * 1.7, sh * 2.1).translate(0, y, .24), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { picture: light.picture, crop: light.crop, glow: light.glow, extent: { value: new THREE.Vector2(sw / 2, sh / 2) }, mid: { value: y } },
+      transparent: true, depthWrite: false, ...GLOW, uniforms: { picture: light.picture, crop: light.crop, glow: light.glow, extent: { value: new THREE.Vector2(sw / 2, sh / 2) }, mid: { value: y } },
       vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `uniform sampler2D picture; uniform vec4 crop; uniform vec2 extent; uniform float glow, mid; varying vec2 p;
         void main() { vec2 q = p - vec2(0., mid); float d = length(max(abs(q) - extent, 0.));
@@ -66,7 +69,7 @@ export class Room {
     const points = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([x, y]) => new THREE.Vector3(x, r.screen_y + y, .3)); for (let i = 0; i < 4; i++) pos.push(from, points[i], points[(i + 1) % 4]);
     const g = new THREE.BufferGeometry().setFromPoints(pos); g.computeVertexNormals();
     this.beam = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 }, power: { value: 0 }, far: { value: D } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, ...GLOW, uniforms: { t: { value: 0 }, power: { value: 0 }, far: { value: D } },
       vertexShader: 'varying vec3 w; varying vec3 n; void main() { w = position; n = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `uniform float t, power, far; varying vec3 w, n;
         float h(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.7))) * 43758.5); }

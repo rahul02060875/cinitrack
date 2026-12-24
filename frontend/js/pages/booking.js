@@ -57,7 +57,7 @@ function adopt(p) {                                   // take the server's truth
 }
 function toggle(id) {
   const s = byId.get(id);
-  if (!props.user) return toast('Log in to choose seats.');
+  if (!props.user) { focus = id; refresh(); return toast('Log in to choose seats. You can already sit here and see the view.'); }
   if (!['available', 'selected'].includes(s.status)) return toast(`${s.label} is ${LABEL[s.status].toLowerCase()}.`, 'error');
   if (!chosen.has(id) && chosen.size >= props.config.max_seats) return toast(`You can book up to ${props.config.max_seats} seats at a time.`, 'error');
   chosen.has(id) ? chosen.delete(id) : chosen.add(id);
@@ -78,9 +78,9 @@ async function open3d() {
       onMode: (mode, s) => { document.body.dataset.hall = mode; $('#where').textContent = mode === 'seat' ? `Sitting in ${s.label}` : mode === 'walk' ? 'Walking around' : ''; $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === (view === '2d' ? 'plan' : mode))); },
       onLights: up => $('[data-act="lights"]')?.setAttribute('aria-pressed', up),
       onReel: state => {
-        const b = $('[data-act="reel"]'); if (!b) return;
-        const on = state === 'playing' || state === 'loading'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Stop the trailer' : 'Play the trailer on the screen');
-        b.innerHTML = html`${icon(on ? 'stop' : 'play')}<span>${state === 'loading' ? 'Starting' : on ? 'Stop' : 'Trailer'}</span>`; const sound = $('[data-act="sound"]'); sound.hidden = state !== 'playing'; sound.setAttribute('aria-pressed', Boolean(hall?.reel.sound));
+        const buttons = $$('[data-act="reel"]'), on = state === 'playing' || state === 'loading'; if (!buttons.length) return;
+        for (const b of buttons) { b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Stop the trailer' : 'Play the trailer on the screen'); b.innerHTML = html`${icon(on ? 'stop' : 'play')}<span>${on ? (b.classList.contains('btn') ? 'Stop the trailer' : 'Stop') : b.classList.contains('btn') ? 'Play the trailer' : 'Trailer'}</span>`; }
+        const sound = $('[data-act="sound"]'); sound.hidden = state !== 'playing'; sound.setAttribute('aria-pressed', Boolean(hall?.reel.sound));
         if (state === 'failed') toast('The trailer could not start here. You can watch it from the film page.', 'error');
       },
     });
@@ -103,12 +103,12 @@ const seatPage = {
     byId = new Map(); seats = []; pending = null; focus = null; view = '3d'; adopt(p);
     const s = p.data.show, cats = [...new Map(seats.filter(x => x.price).map(x => [x.category, x.price]))];
     return html`<div class="hall-page"><div id="stage"><div class="stage-wait"><i></i>Opening the doors</div></div><div id="plan" hidden></div><div id="tip" class="tip" hidden></div>
-      <div class="hall-top"><button class="icon-btn solid" ${nav('movie', { id: s.movie_id })} aria-label="Back to ${s.title}">${icon('left')}</button><div><h1>${s.title}</h1><p>${headline(s)}</p></div>${steps(0)}<output id="timer" class="timer" hidden></output></div>
+      <div class="hall-top"><button class="icon-btn solid" ${nav('movie', { id: s.movie_id })} aria-label="Back to ${s.title}">${icon('left')}</button><div><h1>${s.title}</h1><p>${headline(s)}${p.data.samples ? html` <span class="tag">Some booked seats are samples</span>` : ''}</p></div>${steps(0)}<output id="timer" class="timer" hidden></output></div>
       <div class="modes" role="group" aria-label="View"><button data-act="mode" data-mode="overview" aria-label="3D">${icon('cube')}<span>3D</span></button><button data-act="mode" data-mode="walk" aria-label="Walk">${icon('walk')}<span>Walk</span></button><button data-act="mode" data-mode="plan" aria-label="2D plan">${icon('grid')}<span>2D plan</span></button><hr><button data-act="lights" aria-pressed="true" aria-label="House lights">${icon('bulb')}<span>Lights</span></button>${s.trailer_key ? html`<button data-act="reel" aria-pressed="false" aria-label="Play the trailer on the screen">${icon('play')}<span>Trailer</span></button><button data-act="sound" hidden aria-pressed="false" aria-label="Trailer sound">${icon('sound')}<span>Sound</span></button>` : ''}<button data-act="full" aria-label="Full screen">${icon('full')}<span>Full screen</span></button></div>
       <div id="where" class="where" aria-live="polite"></div>
       <div class="walk-help">Drag to look. Move with W A S D or the arrow keys.</div>
       <div class="pad" aria-hidden="true">${[['up', 0, 1], ['left', -1, 0], ['right', 1, 0], ['down', 0, -1]].map(([n, x, y]) => html`<button tabindex="-1" class="${n}" data-x="${x}" data-y="${y}">${icon('left')}</button>`)}</div>
-      <button class="btn small stand" data-act="mode" data-mode="overview">Stand up</button>
+      <div class="seated">${s.trailer_key ? html`<button class="btn small" data-act="reel" aria-pressed="false" aria-label="Play the trailer on the screen">${icon('play')}<span>Play the trailer</span></button>` : ''}<button class="btn small ghost" data-act="mode" data-mode="overview">Stand up</button></div>
       <aside class="hall-side"><details class="finder" ${innerWidth > 900 ? html`open` : ''}><summary>${icon('spark')} Find the best seats</summary><form data-form="best"><label class="pick"><span>People</span><select name="size">${Array.from({ length: p.config.max_seats }, (_, i) => html`<option ${i === 1 ? html`selected` : ''}>${i + 1}</option>`)}</select></label>
           <label class="pick"><span>Seat type</span><select name="category"><option value="">Any</option>${cats.map(([c, price]) => html`<option value="${c}">${c}, ${money(price)}</option>`)}</select></label>
           <label class="pick"><span>Total budget (₹)</span><input name="budget" type="number" min="0" step="10" placeholder="No limit"></label><button class="btn small">Pick for me</button></form></details>
@@ -128,7 +128,7 @@ const seatPage = {
     sit: el => { if (view === '2d') setView('3d'); hall?.sit(Number(el.dataset.id)); },
     mode(el) { const m = el.dataset.mode; if (m === 'plan') return setView('2d'); if (view === '2d') setView('3d'); m === 'walk' ? hall?.walk() : hall?.overview(); },
     lights: () => hall?.dim(!hall.up), sound: () => hall?.reel.hush(hall.reel.sound),
-    reel() { if (!hall) return; if (view === '2d') setView('3d'); hall.reel.layer ? hall.stop() : (hall.play(), hall.dim(false)); },
+    reel() { if (!hall) return; if (view === '2d') setView('3d'); hall.reel.on ? hall.stop() : (hall.play(), hall.dim(false)); },
     full() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast('Full screen is blocked by this browser.')); },
     next: () => send('nav', { page: 'food', params: { show: props.data.show.show_id } }),
   },
@@ -139,19 +139,25 @@ const seatPage = {
 let cart = {};
 const cartTotal = p => p.data.menu.reduce((n, i) => n + i.price * (cart[i.item_id] || 0), 0);
 const orderHead = (p, at) => html`<div class="order-head"><button class="icon-btn solid" ${nav(at === 1 ? 'seats' : 'food', { show: p.data.show.show_id })} aria-label="Back">${icon('left')}</button><div><h1>${at === 1 ? 'Something to eat?' : 'Review and pay'}</h1></div>${steps(at)}<output id="timer" class="timer"></output></div>`;
+const PHOTOS = [['Popcorn', 'rawpixel', 'https://www.rawpixel.com/image/5956327/free-public-domain-cc0-photo', 'CC0'],
+  ['Caramel popcorn', 'Randy Son Of Robert', 'https://www.flickr.com/photos/46042146@N00/322824722', 'CC BY 2.0'], ['Cola', 'Soumyadeep Paul', 'https://www.flickr.com/photos/56933894@N07/7175740569', 'CC BY 2.0'],
+  ['Lime soda', 'homegets.com', 'https://www.flickr.com/photos/141436406@N04/43756969114', 'CC BY 2.0'], ['Nachos', 'jeffreyw', 'https://www.flickr.com/photos/7927684@N03/5109081500', 'CC BY 2.0'],
+  ['Paneer roll', 'Shafana jasmine', 'https://commons.wikimedia.org/wiki/File:Paneer_kathi_roll_homemade.jpg', 'CC BY-SA 4.0'], ['Samosas', 'jeffgunn', 'https://www.flickr.com/photos/25483059@N08/4991706012', 'CC BY 2.0']];
 const foodPage = {
   view(p) {
     props = p; cart = { ...p.data.cart }; expires = p.data.expires_at;
     const order = ['Popcorn', 'Combos', 'Drinks', 'Nachos', 'Snacks'], menu = [...p.data.menu].sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category));
     return html`<div class="wrap page">${orderHead(p, 1)}<p class="muted">Pick up at the counter with your ticket.</p>
-      <div class="menu">${menu.map(i => html`<div class="dish"><div><small>${i.category}</small><strong>${i.name}</strong><p>${i.description}</p><b>${money(i.price)}</b></div>
-        <div class="count" role="group" aria-label="${i.name} quantity"><button class="icon-btn" data-act="less" data-id="${i.item_id}" aria-label="Fewer">${icon('minus')}</button><output id="q${i.item_id}">${cart[i.item_id] || 0}</output><button class="icon-btn" data-act="extra" data-id="${i.item_id}" aria-label="More">${icon('plus')}</button></div></div>`)}</div>
+      <div class="menu">${menu.map(i => html`<div class="dish ${cart[i.item_id] ? 'on' : ''}">${i.image ? html`<img src="${i.image}" alt="${i.name}" width="960" height="720" decoding="async">` : html`<span class="dish-none" aria-hidden="true">${i.name[0]}</span>`}
+        <div class="dish-copy"><strong>${i.name}</strong><p>${i.description}</p></div><div class="dish-buy"><b>${money(i.price)}</b>
+        <div class="count" role="group" aria-label="${i.name} quantity"><button class="icon-btn" data-act="less" data-id="${i.item_id}" aria-label="Fewer">${icon('minus')}</button><output id="q${i.item_id}">${cart[i.item_id] || 0}</output><button class="icon-btn" data-act="extra" data-id="${i.item_id}" aria-label="More">${icon('plus')}</button></div></div></div>`)}</div>
+      <details class="photo-credits"><summary>Photo credits</summary><p>${PHOTOS.map(([what, who, page, licence], k) => html`${k ? ' ' : ''}${what}: <a href="${page}" target="_blank" rel="noopener">${who}</a>, ${licence}.`)} All cropped and graded.</p></details>
       <div class="sticky"><button class="btn big" data-act="pay" id="to-pay"></button></div></div>`;
   },
   mount(root, p) { countdown(); foodPage.label(p); },
   label(p) { const t = cartTotal(p); $('#to-pay').textContent = t ? `Add ${money(t)} and continue` : 'Skip food and continue'; },
   leave() { clearInterval(ticker); },
-  change(el, p, by) { const id = el.dataset.id; cart[id] = Math.max(0, Math.min(20, (cart[id] || 0) + by)); $('#q' + id).textContent = cart[id]; foodPage.label(p); },
+  change(el, p, by) { const id = el.dataset.id; cart[id] = Math.max(0, Math.min(20, (cart[id] || 0) + by)); $('#q' + id).textContent = cart[id]; el.closest('.dish').classList.toggle('on', cart[id] > 0); foodPage.label(p); },
   actions: { less: (el, p) => foodPage.change(el, p, -1), extra: (el, p) => foodPage.change(el, p, 1), pay: (el, p) => send('food', { show_id: p.data.show.show_id, cart }) },
 };
 
@@ -163,17 +169,18 @@ const MODES = {
 };
 const payPage = {
   view(p) {
-    props = p; const { show: s, quote: q, offers } = p.data, m = MODES[p.config.payment_mode]; expires = q.expires_at;
+    props = p; const { show: s, quote: q, offers } = p.data, m = MODES[p.config.payment_mode], usable = offers.filter(o => o.min_tickets <= q.seats.length); expires = q.expires_at;
     return html`<div class="wrap page">${orderHead(p, 2)}${m ? html`<p class="banner"><b>${m[0]}.</b> ${m[1]}</p>` : ''}
       <div class="two pay"><section class="panel order"><div class="order-film">${poster(s)}<div><h2>${s.title}</h2><p>${date(s.show_date, { weekday: 'long', day: 'numeric', month: 'long' })}, ${clock(s.show_time)}</p><p class="muted">${s.theatre_name}, ${s.screen_name}<br>${s.address}</p><p class="muted">${s.format} · ${s.language}</p></div></div>
           <h3>Seats</h3><ul class="lines">${q.seats.map(x => html`<li><span>${x.label} · ${x.category}</span><b>${money(x.price)}</b></li>`)}</ul>${q.food.length ? html`<h3>Food and drinks</h3><ul class="lines">${q.food.map(f => html`<li><span>${f.quantity} × ${f.name}</span><b>${money(f.quantity * f.price)}</b></li>`)}</ul>` : ''}</section>
         <section class="panel"><form class="offer" data-form="offer"><label class="field"><span>Offer code</span><input id="offer" name="code" value="${q.offer_code || ''}" maxlength="20" autocapitalize="characters" list="codes"></label><datalist id="codes">${offers.map(o => html`<option value="${o.code}">${o.description}</option>`)}</datalist><button class="btn small ghost">${q.offer_code ? 'Update' : 'Apply'}</button></form>
+          ${usable.length && !q.offer_code ? html`<div class="codes">${usable.map(o => html`<button data-act="use" data-code="${o.code}"><b>${o.code}</b><span>${o.description}</span></button>`)}</div>` : ''}
           ${summaryRows(q)}<button class="btn big" data-act="pay" ${p.config.payment_mode === 'unconfigured' ? html`disabled` : ''}>Pay ${money(q.total)}</button>
           ${p.data.payment ? html`<button class="more" data-act="check">Paid already but not confirmed? Check payment status</button>` : ''}
           <p class="muted small-print">${p.config.payment_mode.startsWith('razorpay') ? 'Card, UPI, net banking and wallet details are entered on Razorpay, never on CineTrack.' : ''} Cancel up to ${s.cancel_cutoff_hours} hours before the show. ${s.refund_percent}% is refunded, excluding the convenience fee.</p></section></div></div>`;
   },
   mount() { countdown(); }, leave() { clearInterval(ticker); $$('dialog.modal').forEach(d => d.close()); },
-  actions: { pay: () => send('pay'), check: () => send('reconcile') },
+  actions: { use: el => send('offer', { code: el.dataset.code }), pay: () => send('pay'), check: () => send('reconcile') },
   forms: { offer: v => send('offer', { code: v.code.trim() }) },
   command(c, p) { if (c.kind === 'pay') c.provider === 'simulator' ? simulate(c) : razorpay(c, p); },
 };

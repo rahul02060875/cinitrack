@@ -1,5 +1,7 @@
 import { Curtain } from '../curtain.js';
-import { $, $$, calm, clock, date, dayName, html, icon, length, money, native, nav, picture, poster, SCRIPT, trailer } from '../ui.js';
+import { $, $$, calm, clock, date, dayName, html, icon, length, money, native, nav, picture, poster, SCRIPT } from '../ui.js';
+import { mountRows, tryRows } from '../rows.js';
+import { trailer } from '../trailer.js';
 
 const HOLD = 8500;                         // how long each film stays in the hero
 const TABS = { English: 'English', Kannada: 'ಕನ್ನಡ', Hindi: 'हिन्दी', Telugu: 'తెలుగు', Tamil: 'தமிழ்', Malayalam: 'മലയാളം' };
@@ -75,9 +77,6 @@ function season({ star, films }, city) {
       <span class="season-pic">${picture(m.backdrop, m.art?.b, 16 / 9)}</span><strong>${m.title}</strong>${native(m)}<small>${m.release_date?.slice(0, 4)}</small><small>${m.bookable ? count(m.show_count, 'show') : 'No shows here'}</small>${icon('arrow')}</button></li>`)}</ol></div>
     <div class="season-peek" aria-hidden="true">${films.map(m => html`<span data-for="${m.movie_id}">${picture(m.backdrop, m.art?.b, 16 / 9)}</span>`)}</div></section>`;
 }
-const walk = next => html`<section class="walk"><div class="walk-pin"><img src="img/auditorium.jpg" alt="The CineTrack 3D auditorium, seen from the aisle"><canvas aria-hidden="true"></canvas>
-  <div class="wrap walk-copy"><div><h2>Find your seat before you pay for it</h2><p>This is the hall you book in. Walk down the aisle, sit in the row you like and look at the screen from there. Every free seat you see is really free.</p>
-    ${next ? html`<button class="btn big" ${nav('seats', { show: next })}>Step inside</button>` : ''}</div></div></div></section>`;
 const soon = m => html`<button class="soon" ${nav(m.movie_id ? 'movie' : 'tmdb', { id: m.movie_id || m.tmdb_id })} style="--accent:${m.accent || '#ffb52e'}">
   <span class="soon-art">${picture(m.backdrop || m.poster, m.art?.b, 16 / 9)}</span><time datetime="${m.release_date}"><b>${Number(m.release_date.slice(8))}</b><span>${date(m.release_date, { month: 'long' })}<br>${m.release_date.slice(0, 4)}</span></time>
   <span class="soon-copy">${native(m)}<strong>${m.title}</strong><small>${m.language}${m.cast?.length ? html`. ${m.cast.slice(0, 3).join(', ')}` : ''}</small></span></button>`;
@@ -101,7 +100,7 @@ const homePage = {
 
     ${star ? character(star) : ''}
     ${data.season.films.length ? season(data.season, city) : ''}
-    ${walk(next)}
+    ${tryRows(data.rows, next)}
     ${upcoming.length ? html`<section class="wrap section"><div class="head" data-rise><h2>Next on the marquee</h2><button class="more" ${nav('movies', { when: 'upcoming' })}>All upcoming films ${icon('right')}</button></div><div class="soons">${upcoming.map(soon)}</div></section>` : ''}
     ${trending.films.length ? html`<section class="wrap section"><div class="head" data-rise><h2>${trending.title}</h2></div><ol class="ranks" data-stagger>${trending.films.slice(0, 5).map(rank)}</ol></section>` : ''}
     <section class="wrap section last">
@@ -130,7 +129,8 @@ const homePage = {
       on(ol, 'pointermove', e => { x(e.clientX); y(e.clientY); const id = e.target.closest('[data-still]')?.dataset.still; $$('span[data-for]', peek).forEach(s => s.classList.toggle('on', s.dataset.for === id)); peek.classList.add('on'); });
       on(ol, 'pointerleave', () => peek.classList.remove('on'));
     }
-    if (!calm && window.gsap) { crown(root); stroll(root); }
+    cleanup.push(mountRows(root, p.data.rows));
+    if (!calm && window.gsap) crown(root);
   },
   update(p) {                                   // saving a film must not restart the page
     const same = pick => JSON.stringify(pick(p)) === JSON.stringify(pick(props));
@@ -168,22 +168,4 @@ function crown(root) {
   if (innerWidth <= 760) line.to($('.crown-art img', section), { keyframes: [{ objectPosition: '4% 40%', duration: .8 }, { objectPosition: '96% 40%', duration: 1.5 }, { objectPosition: '51.5% 40%', duration: .8 }] }, 1.35);
 }
 
-/** Scroll plays a walk from the doors to a seat, filmed in the app's own 3D hall. */
-async function stroll(root) {
-  const section = $('.walk', root), canvas = $('canvas', section), g = canvas.getContext('2d');
-  let info; try { info = await (await fetch('img/walk/frames.json')).json(); } catch { return; }
-  if (!section.isConnected) return;
-  const frames = [], state = { at: 0 };
-  let drawn = -1;
-  const draw = () => {
-    const want = Math.round(state.at); let i = want;
-    while (i > 0 && !frames[i]?.complete) i--;                       // the nearest earlier frame that has arrived
-    const f = frames[i]; if (!f?.naturalWidth || i === drawn) return;
-    drawn = i; if (canvas.width !== f.naturalWidth) { canvas.width = f.naturalWidth; canvas.height = f.naturalHeight; }
-    g.drawImage(f, 0, 0); section.classList.add('live');
-  };
-  const load = () => { for (let i = 0; i < info.count; i++) { frames[i] = new Image(); frames[i].onload = draw; frames[i].src = `img/walk/${String(i).padStart(2, '0')}.webp`; } };
-  ScrollTrigger.create({ trigger: section, start: 'top bottom+=900', once: true, onEnter: load });
-  gsap.to(state, { at: info.count - 1, ease: 'none', onUpdate: draw, scrollTrigger: { trigger: section, start: 'top 60%', end: 'bottom bottom', scrub: .8 } });
-}
 export const pages = { home: homePage };

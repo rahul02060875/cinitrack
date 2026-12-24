@@ -86,7 +86,7 @@ class Visitor:
             self.page.screenshot(path=f"{os.environ['SHOTS']}/{self.name}-{self.step:02d}-{label}.png")
 
     def register(self, email):
-        self.ui.get_by_label("Full name").fill("Browser Tester")
+        self.ui.get_by_label("Your name").fill("Browser Tester")
         self.ui.get_by_label("Email").fill(email)
         self.ui.get_by_label("Mobile number").fill("9876543210")
         self.ui.locator("#a-password").fill("browser-pass-1")
@@ -311,15 +311,16 @@ def test_pages_fit_the_screen(visit, app, size):
 
 
 def test_admin_console(visit, app):
-    """Customers cannot open it; a Super Admin can use all six sections."""
+    """Customers cannot open it; a Super Admin can use every section."""
     v = visit(name="admin").open("?page=admin")
     expect(v.ui.locator(".slide.on h1")).to_be_visible()                      # sent to the home page instead
     v.ui.locator("#nav").get_by_role("button", name="Log in").click()
     v.ui.get_by_label("Email").fill("admin@example.com")
     v.ui.locator("#a-password").fill("admin-pass-1")
     v.ui.locator(".desk").get_by_role("button", name="Log in").click()
+    page = v.page                                                             # straight into the console, and back out again
+    page.get_by_role("button", name="Book tickets").click()
     v.ui.locator("#nav").get_by_role("button", name="Admin").click()
-    page = v.page
     page.get_by_text("Total tickets sold").wait_for()
 
     def section(name):
@@ -336,7 +337,7 @@ def test_admin_console(visit, app):
     page.get_by_text(re.compile(r"Booking record \d+ added")).wait_for()
     assert rows(app, "SELECT movie_name, ticket_count FROM bookings WHERE customer_name='Counter Customer'") == [("Counter Film", 7)]
     v.shot("bookings")
-    for name, proof in (("Movies and Shows", "Change a show"), ("Theatre and Screens", "Save theatre"),
+    for name, proof in (("Movies and Shows", "Change a show"), ("Offers", "Publish offer"), ("Theatre and Screens", "Save theatre"),
                         ("Payments and Refunds", "simulator is active"), ("Analytics", "Net revenue"), ("Dashboard", "Most booked movie")):
         section(name)
         page.get_by_text(proof).first.wait_for()
@@ -346,22 +347,42 @@ def test_admin_console(visit, app):
 
 
 def test_theatre_owner(visit, app):
-    """An owner logs in on their own tab and sees only their theatre: records, tickets, top film and box office."""
-    v = visit(name="owner").open()
-    v.ui.locator("#nav").get_by_role("button", name="Log in").click()
+    """An owner uses the same login as a customer, and sees a customer's booking arrive without touching the page."""
+    with sqlite3.connect(app["db"]) as db:                                    # let go of seats that earlier tests still hold
+        db.execute("DELETE FROM seat_reservations")
+    db.close()
+    v, c = visit(name="owner").open(), visit(name="customer").open()
 
-    def log_in(email, password):
-        v.ui.get_by_role("tab", name="Theatre owner").click()
-        v.ui.get_by_label("Email").fill(email)
-        v.ui.locator("#a-password").fill(password)
-        v.ui.locator(".desk").get_by_role("button", name="Log in").click()
+    def log_in(who, email, password):
+        who.ui.locator("#nav").get_by_role("button", name="Log in").click()
+        who.ui.get_by_label("Email").fill(email)
+        who.ui.locator("#a-password").fill(password)
+        who.ui.locator(".desk").get_by_role("button", name="Log in").click()
 
-    log_in("customer@example.com", "customer-pass-1")                         # a customer is not let in here
-    expect(v.ui.locator(".form-error")).to_contain_text("This is a customer account")
-    log_in("owner@example.com", "owner-pass-1")
+    log_in(v, "owner@example.com", "owner-pass-1")
     page = v.page
     page.get_by_text("Box-office collection by movie").wait_for()
-    expect(page.get_by_text("CineTrack Indiranagar").first).to_be_visible()
+
+    def sold():
+        return int(re.search(r"Total tickets sold\s+(\d+)", page.locator(".ct-record").inner_text(), re.I)[1])
+    before = sold()
+
+    log_in(c, "customer@example.com", "customer-pass-1")                      # the same form takes a customer to the films
+    c.ui.locator(".who").wait_for()
+    c.open(f"?page=seats&show={first_show(app)}")
+    c.ui.get_by_role("button", name="2D plan").click()
+    c.ui.get_by_role("button", name="Seat E5,").click()
+    expect(page.locator(".ct-live")).to_contain_text("1 customer choosing 1 seat right now")
+    c.ui.get_by_role("button", name="Continue with 1 seat").click()
+    expect(c.ui.locator(".dish img")).to_have_count(8)
+    c.until("[...document.querySelectorAll('.dish img')].every(i => i.complete && i.naturalWidth)", "a food picture is missing")
+    c.ui.locator("#to-pay").click()
+    c.ui.get_by_role("heading", name="Review and pay").wait_for()
+    c.ui.locator("[data-act=pay]").click()
+    c.ui.get_by_role("button", name="Simulate success").click()
+    c.ui.get_by_role("heading", name="You’re booked").wait_for()
+    expect(page.locator(".ct-live li").first).to_contain_text("E5", timeout=15000)
+    expect(page.locator(".ct-figures")).to_contain_text("1")
 
     page.get_by_role("radio", name="Bookings", exact=True).or_(page.get_by_role("button", name="Bookings", exact=True)).first.click()
     page.get_by_label("Customer name").fill("Walk-in Guest")
@@ -376,8 +397,91 @@ def test_theatre_owner(visit, app):
         JOIN theatres t USING (theatre_id) WHERE b.customer_name = 'Walk-in Guest'""") == [("Kaatera", 3, "CineTrack Indiranagar")]
     page.get_by_role("radio", name="Dashboard", exact=True).or_(page.get_by_role("button", name="Dashboard", exact=True)).first.click()
     page.get_by_text("Total tickets sold").wait_for()
-    expect(page.locator("[data-testid=stMetric]").first).to_contain_text("3")
+    expect(page.locator(".ct-record")).to_contain_text(re.compile(rf"Total tickets sold\s*{before + 4}(?!\d)"))   # one online, three at the counter
+    expect(page.locator(".ct-films li").first).to_contain_text("customer")
     v.shot("owner")
-    page.reload()                                                             # still logged in after a refresh
-    v.ui.locator("#nav .bar").or_(page.get_by_text("Total tickets sold")).first.wait_for(state="attached")
+    page.reload()                                                             # a refresh stays in the console
+    page.get_by_text("Total tickets sold").wait_for()
     assert any(c["name"] == "cinetrack_session" for c in v.context.cookies())
+
+
+def test_try_a_row_and_trailer(visit):
+    """The landing section answers to mouse and keys without holding the page, and a trailer opens its player."""
+    v = visit(name="try").open()
+    v.ui.locator(".try").scroll_into_view_if_needed()
+    seat = v.ui.locator(".try input[type=range]")
+    expect(seat).to_have_attribute("aria-valuetext", re.compile("Row F"), timeout=20000)       # the short ride ends in the best row
+    seat.focus()
+    v.page.keyboard.press("End")
+    expect(seat).to_have_attribute("aria-valuetext", re.compile("Row J"))
+    assert v.js("document.querySelector('.try').offsetHeight <= innerHeight * 1.1")
+    v.shot("row")
+    v.js("scrollTo(0, 0)")
+    v.ui.locator(".slide.on").get_by_role("button", name="Watch the trailer").click()
+    expect(v.ui.locator("dialog.modal iframe")).to_have_attribute("src", re.compile("youtube"))
+    expect(v.ui.locator("dialog.modal")).to_contain_text("Open on YouTube")
+    v.shot("trailer")
+
+
+PLAYER = """<body style="margin:0;background:#f0f"><script>
+  const tell = (event, info) => parent.postMessage(JSON.stringify({ event, info }), '*'), heard = [];
+  addEventListener('message', e => { const d = JSON.parse(e.data); heard.push(d.func || d.event); tell('heard', heard);
+    if (d.event === 'listening') tell('initialDelivery', { playerState: 5 });
+    if (d.func === 'playVideo') setTimeout(tell, 300, 'onStateChange', 1);
+    if (d.func === 'pauseVideo') tell('onStateChange', 2); });
+</script>"""
+
+
+def test_trailer_plays_on_the_cinema_screen(visit, app):
+    """From a seat, the player must really be seen where the screen is: a bright stand-in for YouTube shows whether it is."""
+    from io import BytesIO
+    from PIL import Image
+    v = visit(name="hall-trailer")
+    v.context.route("https://www.youtube-nocookie.com/**", lambda r: r.fulfill(content_type="text/html", body=PLAYER))
+    v.open(f"?page=seats&show={first_show(app)}")
+    v.hall_ready()
+    v.js("addEventListener('message', e => { try { const d = JSON.parse(e.data); if (d.event === 'heard') window.heard = d.info; } catch {} })")
+
+    def colour():
+        x, y = v.js("(() => { const h = window.cinetrackHall, b = h.renderer.domElement.getBoundingClientRect(), p = h.look.clone().set(0, h.room.screen_y, .16).project(h.camera);"
+                    " return [b.left + (p.x + 1) / 2 * b.width, b.top + (1 - p.y) / 2 * b.height]; })()")
+        return Image.open(BytesIO(v.page.screenshot(clip={"x": x - 60, "y": y - 20, "width": 4, "height": 4}))).convert("RGB").getpixel((1, 1))
+
+    def bright():
+        r, g, b = colour()
+        return r > 200 and g < 90 and b > 200
+
+    v.click_seat_3d("F6")                                                     # a guest may sit down and watch, too
+    v.ui.get_by_role("button", name="Sit here").click()
+    expect(v.ui.locator("#where")).to_have_text("Sitting in F6")
+    v.hall_ready()
+    assert not bright()                                                       # fetched already, but out of sight
+    v.ui.locator(".seated").get_by_role("button", name="Play the trailer").click()
+    v.until("window.cinetrackHall.reel.playing", "the trailer never started")
+    v.page.wait_for_timeout(2500)                                             # the house lights go down
+    v.shot("playing")
+    assert bright(), f"the trailer is hidden behind the hall: {colour()}"
+    assert v.js("window.heard.includes('unMute') && !window.heard.includes('mute')")
+    v.ui.locator(".seated").get_by_role("button", name="Stop the trailer").click()
+    v.until("window.heard.includes('pauseVideo')", "the player was not paused")
+    v.page.wait_for_timeout(400)
+    assert not bright()
+
+
+def test_open_a_theatre(visit, app):
+    """Anybody can register a theatre and lands in its console."""
+    v = visit(name="partner").open()
+    v.ui.locator("footer").get_by_role("button", name="Register your theatre").click()
+    v.ui.get_by_label("Your name").fill("Nila Shetty")
+    v.ui.get_by_label("Email").fill("nila@example.com")
+    v.ui.get_by_label("Mobile number").fill("9876501234")
+    v.ui.locator("#a-password").fill("browser-pass-1")
+    v.ui.get_by_label("Theatre name").fill("Navrang Talkies")
+    v.ui.get_by_label("Area").fill("Rajajinagar")
+    v.ui.get_by_label("Address").fill("Dr Rajkumar Road")
+    v.shot("partner")
+    v.ui.get_by_role("button", name="Open my theatre").click()
+    v.page.get_by_role("heading", name="Navrang Talkies").wait_for()
+    v.shot("console")
+    assert rows(app, "SELECT u.full_name, r.name FROM theatre_admins JOIN users u USING (user_id) JOIN user_roles r USING (role_id) "
+                     "JOIN theatres t USING (theatre_id) WHERE t.name='Navrang Talkies'") == [("Nila Shetty", "theatre_admin")]

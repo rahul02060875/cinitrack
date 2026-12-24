@@ -99,8 +99,6 @@ export function modal(content, cls = '') {
   el.showModal();
   return el;
 }
-export const trailer = (key, title) => modal(html`<iframe class="trailer" title="${title} trailer" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin"
-  src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1"></iframe>`, 'wide');
 
 /* --- motion ------------------------------------------------------------- */
 export function enter(root) {

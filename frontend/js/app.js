@@ -29,7 +29,7 @@ function drawFooter() {
   $('#footer').innerHTML = html`<div class="wrap foot">
     <div><h2>Films</h2><button ${nav('movies', { when: 'now' })}>Now showing</button><button ${nav('movies', { when: 'upcoming' })}>Coming soon</button><button ${nav('theatres')}>Theatres near you</button></div>
     <div><h2>Your account</h2><button ${nav('account')}>My bookings</button><button ${nav('account', { tab: 'refunds' })}>Refunds</button><button ${nav('account', { tab: 'profile' })}>Profile</button></div>
-    <div><h2>Theatre owners</h2>${props.user && props.user.role !== 'customer' ? html`<button ${nav('admin')}>Open your theatre</button>` : html`<button ${nav('login', { as: 'owner' })}>Theatre owner login</button>`}</div>
+    <div><h2>Theatre owners</h2>${props.user && props.user.role !== 'customer' ? html`<button ${nav('admin')}>Open your theatre</button>` : html`<button ${nav('partner')}>Register your theatre</button>${props.user ? '' : html`<button ${nav('login')}>Log in</button>`}`}</div>
     <div class="credits"><p>The films are real. Theatres marked Demo, and their showtimes, are samples: a CineTrack ticket for them does not admit you anywhere.</p>
       <p>Stills come from each film’s official trailers on YouTube and belong to their owners.${props.config.tmdb ? ' This product uses the TMDB API but is not endorsed or certified by TMDB.' : ''} Maps © OpenStreetMap contributors.</p></div></div>
     <p class="wordmark" aria-hidden="true">CineTrack</p>`;
@@ -44,7 +44,7 @@ function go(target, params = {}) {
   if (target === 'admin') return send('admin');
   clearTimeout(skeleton);
   skeleton = setTimeout(() => {
-    if (target !== props.page && !['seats', 'login', 'register'].includes(target)) {
+    if (target !== props.page && !['seats', 'login', 'register', 'partner'].includes(target)) {
       page?.leave?.(); page = null; shown = ''; clearMotion();
       $('#main').innerHTML = '<div class="wrap sk-page"><i class="sk sk-title"></i><div class="sk-row"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div></div>';
     }

@@ -42,6 +42,7 @@ export class Auditorium {
     this.last = performance.now(); this.tick = this.tick.bind(this); this.frame = requestAnimationFrame(this.tick);
     if (this.calm) this.curtain = 1; else gsap.to(this, { curtain: 1, duration: 2.4, delay: .6, ease: 'power1.inOut' });
     this.overview(true);
+    if (!navigator.connection?.saveData) setTimeout(() => { if (!this.dead) this.reel.load(this.trailer); }, 1200);   // so that "Trailer" starts at once
   }
   /** Puts the film's still on the screen, without its black bars. */
   show(url, { top = 0, bottom = 0, x = .5 } = {}) {
@@ -190,14 +191,14 @@ export class Auditorium {
     this.chairs.animate(dt); this.interior.tick(t);
     const film = this.lit ? 1 : .25, flicker = this.reel.playing && !this.calm ? .82 + .2 * Math.sin(t * .0031) * Math.sin(t * .0083) + .1 * Math.sin(t * .021) : 1;
     light.glow.value = (3 - 1.6 * this.house) * this.curtain * film * flicker; this.interior.picture.color.setScalar(this.reel.playing ? 0 : (1.25 - .3 * this.house) * film * this.curtain);
-    this.reel.place();
+    this.reel.place(t);
     this.renderer.render(this.scene, this.camera);
   }
   indoors() {                                                       // the camera stays inside the building
     const p = this.camera.position, w = this.room.width / 2 - .5; p.set(Math.max(-w, Math.min(w, p.x)), Math.min(this.top - .75, Math.max(this.ground(p.z) + 1.3, p.y)), Math.max(1.8, Math.min(this.depth - .4, p.z)));
   }
   dispose() {
-    this.dead = true; cancelAnimationFrame(this.frame); this.flight?.kill(); this.fade?.kill(); gsap.killTweensOf(this); this.reel?.stop(true); this.watch?.disconnect(); this.off.forEach(f => f()); this.orbit?.dispose();
+    this.dead = true; cancelAnimationFrame(this.frame); this.flight?.kill(); this.fade?.kill(); gsap.killTweensOf(this); this.reel?.stop(true); this.reel?.drop(); this.watch?.disconnect(); this.off.forEach(f => f()); this.orbit?.dispose();
     this.scene.traverse(o => { o.geometry?.dispose(); o.dispose?.(); [].concat(o.material || []).forEach(m => { m.map?.dispose(); m.dispose(); }); });
     this.scene.environment?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
   }
