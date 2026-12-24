@@ -25,6 +25,8 @@ export function send(action, payload = {}, quiet = false) {
   flush();
 }
 export const idle = () => !waiting && !queue.length;
+/** Is an event of this kind still waiting for Python's answer? */
+export const unanswered = action => [waiting, ...queue].some(e => e?.action === action);
 
 export function connect(onRender, onBusy) {
   listener = onRender; busy = onBusy;

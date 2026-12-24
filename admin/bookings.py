@@ -32,7 +32,7 @@ def _register(actor, theatre_ids):
     if not rows:
         st.info("No booking records yet.")
         return
-    st.dataframe(pd.DataFrame(rows), hide_index=True, height=380, column_config={
+    st.dataframe(pd.DataFrame(rows), hide_index=True, height=min(380, 38 + 35 * len(rows)), column_config={
         "booking_id": "Booking ID", "customer_name": "Customer name", "movie_name": "Movie name", "show_date": "Show date",
         "ticket_count": "Ticket count"})
     csv_button(rows, "booking-records")

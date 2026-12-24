@@ -75,7 +75,7 @@ function season({ star, films }, city) {
       <span class="season-pic">${picture(m.backdrop, m.art?.b, 16 / 9)}</span><strong>${m.title}</strong>${native(m)}<small>${m.release_date?.slice(0, 4)}</small><small>${m.bookable ? count(m.show_count, 'show') : 'No shows here'}</small>${icon('arrow')}</button></li>`)}</ol></div>
     <div class="season-peek" aria-hidden="true">${films.map(m => html`<span data-for="${m.movie_id}">${picture(m.backdrop, m.art?.b, 16 / 9)}</span>`)}</div></section>`;
 }
-const walk = next => html`<section class="walk"><div class="walk-pin"><img src="img/auditorium.jpg" alt="The CineTrack 3D auditorium from the back row"><canvas aria-hidden="true"></canvas>
+const walk = next => html`<section class="walk"><div class="walk-pin"><img src="img/auditorium.jpg" alt="The CineTrack 3D auditorium, seen from the aisle"><canvas aria-hidden="true"></canvas>
   <div class="wrap walk-copy"><div><h2>Find your seat before you pay for it</h2><p>This is the hall you book in. Walk down the aisle, sit in the row you like and look at the screen from there. Every free seat you see is really free.</p>
     ${next ? html`<button class="btn big" ${nav('seats', { show: next })}>Step inside</button>` : ''}</div></div></div></section>`;
 const soon = m => html`<button class="soon" ${nav(m.movie_id ? 'movie' : 'tmdb', { id: m.movie_id || m.tmdb_id })} style="--accent:${m.accent || '#ffb52e'}">

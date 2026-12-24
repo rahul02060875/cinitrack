@@ -12,6 +12,7 @@ header[data-testid="stHeader"], footer {display:none}
 .stMainBlockContainer {padding-top:1.6rem; max-width:1280px}
 [data-testid="stMetric"] {background:#0f2a26; padding:16px 18px; border-radius:12px; border-top:2px solid #ffb52e}
 [data-testid="stMetricValue"] {font-variation-settings:"wdth" 110; font-weight:650}
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {color:#1b1204 !important; font-weight:650}
 h1 {font-size:2.1rem !important; padding:0 !important; font-variation-settings:"wdth" 118; font-weight:750 !important}
 </style>"""
 

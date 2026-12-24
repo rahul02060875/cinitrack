@@ -1,4 +1,5 @@
 import { $, $$, calm, clock, date, html, icon, modal, money, nav, poster, send, summaryRows, toast } from '../ui.js';
+import { unanswered } from '../bridge.js';
 
 /* ======================= Choose seats ==================================== */
 const LABEL = { available: 'Available', booked: 'Booked', selected: 'Yours', locked: 'On hold', unavailable: 'Unavailable' };
@@ -44,9 +45,9 @@ function refresh() {
   if (view === '2d') { const id = document.activeElement?.id; $('#plan').innerHTML = plan(); if (id) document.getElementById(id)?.focus(); }
   hall?.setStatuses(seats);
 }
-function adopt(p) {                                   // take the server's truth, unless a click is still on its way
+function adopt(p) {                                   // take the server's truth, unless a newer click has not reached it yet
   props = p; expires = p.data.expires_at;
-  if (!pending) chosen = new Set(p.data.seats.filter(s => s.status === 'selected').map(s => s.id));
+  if (!pending && !unanswered('seats')) chosen = new Set(p.data.seats.filter(s => s.status === 'selected').map(s => s.id));
   seats.length = 0;
   for (const s of p.data.seats) {
     const status = chosen.has(s.id) ? 'selected' : s.status === 'selected' ? 'available' : s.status;
@@ -71,11 +72,19 @@ async function open3d() {
     const { Auditorium } = await import('../auditorium.js');
     if (turn !== loading || !host.isConnected) return;
     hall = new Auditorium(host, {
-      room: props.data.room, seats, backdrop: props.data.show.backdrop || props.data.show.poster, calm,
+      room: props.data.room, seats, calm, backdrop: props.data.show.backdrop || props.data.show.poster, crop: props.data.show.art?.b, trailer: props.data.show.trailer_key,
       onPick: s => toggle(s.id),
       onHover: (s, x, y) => { const tip = $('#tip'); if (!tip) return; tip.hidden = !s; if (s) { tip.innerHTML = html`<b>${s.label}</b> ${s.category}<span>${s.price ? money(s.price) : ''} · ${LABEL[s.status]}</span><span>View ${s.score}/100</span>`; tip.style.transform = `translate(${Math.min(innerWidth - 170, x + 16)}px, ${Math.max(70, y - 60)}px)`; } },
       onMode: (mode, s) => { document.body.dataset.hall = mode; $('#where').textContent = mode === 'seat' ? `Sitting in ${s.label}` : mode === 'walk' ? 'Walking around' : ''; $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode && view === '3d')); },
+      onLights: up => $('[data-act="lights"]')?.setAttribute('aria-pressed', up),
+      onReel: state => {
+        const b = $('[data-act="reel"]'); if (!b) return;
+        const on = state === 'playing' || state === 'loading'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Stop the trailer' : 'Play the trailer on the screen');
+        b.innerHTML = html`${icon(on ? 'stop' : 'play')}<span>${state === 'loading' ? 'Starting' : on ? 'Stop' : 'Trailer'}</span>`; const sound = $('[data-act="sound"]'); sound.hidden = state !== 'playing'; sound.setAttribute('aria-pressed', Boolean(hall?.reel.sound));
+        if (state === 'failed') toast('The trailer could not start here. You can watch it from the film page.', 'error');
+      },
     });
+    await hall.ready; if (turn !== loading || !host.isConnected) return;
     window.cinetrackHall = hall;                       // lets the browser tests aim at real seats
     host.classList.add('ready'); refresh();
   } catch (error) {
@@ -95,7 +104,7 @@ const seatPage = {
     const s = p.data.show, cats = [...new Map(seats.filter(x => x.price).map(x => [x.category, x.price]))];
     return html`<div class="hall-page"><div id="stage"><div class="stage-wait"><i></i>Opening the doors</div></div><div id="plan" hidden></div><div id="tip" class="tip" hidden></div>
       <div class="hall-top"><button class="icon-btn solid" ${nav('movie', { id: s.movie_id })} aria-label="Back to ${s.title}">${icon('left')}</button><div><h1>${s.title}</h1><p>${headline(s)}</p></div>${steps(0)}<output id="timer" class="timer" hidden></output></div>
-      <div class="modes" role="group" aria-label="View"><button data-act="mode" data-mode="overview" aria-label="3D">${icon('cube')}<span>3D</span></button><button data-act="mode" data-mode="walk" aria-label="Walk">${icon('walk')}<span>Walk</span></button><button data-act="mode" data-mode="plan" aria-label="2D plan">${icon('grid')}<span>2D plan</span></button><button data-act="full" aria-label="Full screen">${icon('full')}<span>Full screen</span></button></div>
+      <div class="modes" role="group" aria-label="View"><button data-act="mode" data-mode="overview" aria-label="3D">${icon('cube')}<span>3D</span></button><button data-act="mode" data-mode="walk" aria-label="Walk">${icon('walk')}<span>Walk</span></button><button data-act="mode" data-mode="plan" aria-label="2D plan">${icon('grid')}<span>2D plan</span></button><hr><button data-act="lights" aria-pressed="true" aria-label="House lights">${icon('bulb')}<span>Lights</span></button>${s.trailer_key ? html`<button data-act="reel" aria-pressed="false" aria-label="Play the trailer on the screen">${icon('play')}<span>Trailer</span></button><button data-act="sound" hidden aria-pressed="false" aria-label="Trailer sound">${icon('sound')}<span>Sound</span></button>` : ''}<button data-act="full" aria-label="Full screen">${icon('full')}<span>Full screen</span></button></div>
       <div id="where" class="where" aria-live="polite"></div>
       <div class="walk-help">Drag to look. Move with W A S D or the arrow keys.</div>
       <div class="pad" aria-hidden="true">${[['up', 0, 1], ['left', -1, 0], ['right', 1, 0], ['down', 0, -1]].map(([n, x, y]) => html`<button tabindex="-1" class="${n}" data-x="${x}" data-y="${y}">${icon('left')}</button>`)}</div>
@@ -118,6 +127,8 @@ const seatPage = {
     seat: el => toggle(Number(el.dataset.id)), look: el => { focus = Number(el.dataset.id); refresh(); },
     sit: el => { if (view === '2d') setView('3d'); hall?.sit(Number(el.dataset.id)); },
     mode(el) { const m = el.dataset.mode; if (m === 'plan') return setView('2d'); if (view === '2d') setView('3d'); m === 'walk' ? hall?.walk() : hall?.overview(); },
+    lights: () => hall?.dim(!hall.up), sound: () => hall?.reel.hush(hall.reel.sound),
+    reel() { if (!hall) return; if (view === '2d') setView('3d'); hall.reel.layer ? hall.stop() : (hall.play(), hall.dim(false)); },
     full() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast('Full screen is blocked by this browser.')); },
     next: () => send('nav', { page: 'food', params: { show: props.data.show.show_id } }),
   },
