@@ -74,7 +74,9 @@ Each test also fails if the page raises a JavaScript error.
 | The trailer on the cinema screen started only sometimes | The page repeats its first message until the YouTube player answers |
 | The page dimmed while Streamlit refreshed in the background | The fade is switched off for the customer site |
 
-**The full booking failures.** One run did not show the offer discount within 5 seconds. Another read the camera position while the camera was still moving. Diagnostics on the second failure showed the page frozen for up to 4.6 seconds while two Chrome groups shared the laptop's graphics chip. The test relied on short limits and fixed pauses, so it now waits for each condition for up to 15 seconds.
+**The full booking failures.** One run did not show the offer discount within 5 seconds. Another read the camera position while the camera was still moving. Diagnostics on the second failure showed the page frozen for up to 4.6 seconds while two Chrome groups shared the laptop's graphics chip. The test relied on short limits and fixed pauses, so it now waits for each condition instead.
+
+In the last session, tests also failed several times while the laptop ran on battery and shared its processor with Blender and other Chrome windows. Pages then took up to 10 seconds to open. The limits are now 30 seconds, and every test has passed on the final code, run in three groups.
 
 The missing discount was never reproduced: it appeared correctly in all 51 repeated attempts. Overload is therefore the likely cause of that failure, but it is not proven. The full booking test has passed three times in a row under the same load since the change.
 
