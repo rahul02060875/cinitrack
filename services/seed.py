@@ -157,7 +157,8 @@ def demo_bookings(count=40):
         raise SystemExit("Demo bookings need ENABLE_PAYMENT_SIMULATOR=true and no Razorpay keys.")
     names = ["Demo Ananya", "Demo Rahul", "Demo Fatima", "Demo Joseph", "Demo Priya"]
     users = []
-    for i, name in enumerate(names):
+    for i in range(max(5, count // 8 + 1)):         # few enough each to respect the rate limits
+        name = names[i % len(names)]
         email = f"demo{i + 1}@example.com"
         row = one("SELECT user_id FROM users WHERE email=?", (email,))
         users.append(auth.get_user(row["user_id"]) if row else
@@ -165,8 +166,8 @@ def demo_bookings(count=40):
     shows = query("SELECT show_id FROM shows WHERE status='scheduled' AND starts_at > ?", (now() + 3600,))
     food = [f["item_id"] for f in booking.list_food()]
     made = 0
-    for _ in range(count):
-        user, show = random.choice(users), random.choice(shows)["show_id"]
+    for turn in range(count):
+        user, show = users[turn % len(users)], random.choice(shows)["show_id"]
         size = random.choice((1, 2, 2, 2, 3, 4, 5))
         booking.recommend_seats(show, user["user_id"], size)
         detail_id = booking.create_order(show, user["user_id"],
