@@ -1,8 +1,8 @@
 # CineTrack 3D
 
-A cinema booking platform where you sit in your seat before you buy it. Customers walk through a 3D auditorium, pick real seats, pay and get a QR ticket. Theatre staff schedule shows, set prices, check tickets and read live analytics.
+A cinema booking platform where you sit in your seat before you buy it. Customers walk through a 3D auditorium, pick real seats, pay and get a QR ticket. Theatre owners add booking records, schedule shows, check tickets and see what each film has collected.
 
-Built with Python, Streamlit and SQLite. The customer portal is a bidirectional Streamlit component written in HTML, CSS and JavaScript with Three.js, GSAP and Leaflet.
+Built with Python, Streamlit and SQLite. The customer portal is a bidirectional Streamlit component written in HTML, CSS and JavaScript with Three.js, GSAP and Leaflet. The auditorium was modelled and lit in Blender.
 
 ## Run it
 
@@ -20,9 +20,20 @@ Open http://localhost:8501. On macOS or Linux use `.venv/bin/python`.
 
 In `.env`, set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` before the first `init`. To complete a booking, either add Razorpay Test Mode keys or set `ENABLE_PAYMENT_SIMULATOR=true`. Details are in [docs/INSTALLATION.md](docs/INSTALLATION.md) and [docs/API_CONFIGURATION.md](docs/API_CONFIGURATION.md).
 
-## The five assessment features
+## Two kinds of user
 
-All five read or write the mandatory `bookings` table. Log in as the Super Admin and choose **Admin**.
+The login page has a tab for each.
+
+| User | Can do | Demo login |
+|---|---|---|
+| **Customer** | Find films, sit in seats in 3D, book, pay, get tickets, cancel | `DEMO_CUSTOMER_EMAIL` in `.env` |
+| **Theatre owner** | Booking records, box-office collection, shows, prices, seats and entry for their own theatres | `DEMO_OWNER_EMAIL` in `.env` |
+
+A third account, the Super Admin, sets up theatres and decides who owns them. Signing up always creates a customer.
+
+## The assessment features
+
+All of them read or write the mandatory `bookings` table. Log in as the theatre owner to see them.
 
 | Feature | Where | Code |
 |---|---|---|
@@ -31,6 +42,7 @@ All five read or write the mandatory `bookings` table. Log in as the Super Admin
 | Total tickets sold | Dashboard | `analytics.total_tickets_sold` |
 | Most booked movie, by tickets | Dashboard | `analytics.most_booked_movie` |
 | Movie-wise ticket count | Dashboard | `analytics.movie_ticket_counts` |
+| Box-office collection per movie, with customer count | Dashboard | `analytics.box_office` |
 
 Every online booking adds its own row to `bookings` in the same transaction that confirms the seats.
 
@@ -39,7 +51,8 @@ Every online booking adds its own row to `bookings` in the same transaction that
 | | |
 |---|---|
 | Seats, prices, showtimes, bookings, analytics | Always read from SQLite |
-| Films and theatres marked **Sample** | Fictional, created when `DEMO_DATA=true`. The artwork is original |
+| Films | Real ones: Kannada, Hindi, English and Telugu. Pictures are stills from each film's official YouTube trailer |
+| Theatres marked **Demo**, and their showtimes | Invented for testing, created when `DEMO_DATA=true`. They are not real cinemas or real schedules |
 | Film details from TMDB | Real, only when a TMDB token is set. Never treated as local showtimes |
 | Payments | Razorpay Test Mode, or a labelled local simulator. Live keys are refused unless you opt in |
 
@@ -57,7 +70,7 @@ admin/              the six admin sections
 components/         Python wrapper for the browser component
 frontend/           HTML, CSS, JavaScript, Three.js auditorium, vendored libraries
 models/             demand forecasting
-assets/             source of the sample artwork
+tools/hall/         Blender scripts that build and light the 3D hall
 tests/              backend and browser tests
 docs/               guides, diagrams and reports
 ```
@@ -79,4 +92,6 @@ docs/               guides, diagrams and reports
 
 ## Credits
 
-This product uses the TMDB API but is not endorsed or certified by TMDB. Maps © OpenStreetMap contributors. Three.js (MIT), Leaflet (BSD-2-Clause), GSAP (standard no-charge licence), Big Shoulders and Manrope fonts (SIL OFL).
+This product uses the TMDB API but is not endorsed or certified by TMDB. Maps © OpenStreetMap contributors. Three.js (MIT), Leaflet (BSD-2-Clause), GSAP (standard no-charge licence), Anek fonts (SIL OFL). Fabric, carpet and wood photographs from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com) (CC0).
+
+Film titles, stills and trailers belong to their producers and are used here for a student project. Get permission, or use pictures from TMDB under its terms, before publishing the site. The same applies to `frontend/img/ravana.jpg`.

@@ -118,7 +118,25 @@ sequenceDiagram
 
 The view score starts at 100. It loses up to 35 points for sitting off centre, up to 40 when the screen fills much more or less than 45° of your vision, and up to 25 for looking up or down. These weights are a design choice, not an industry standard.
 
-Seats are drawn with instanced meshes, so a full hall needs only a few draw calls. A raycaster finds the clicked seat. On a weak GPU the hall drops bloom first, then resolution.
+### How the hall is made
+
+The hall is built once in Blender and drawn live in the browser.
+
+1. `tools/hall/seat.py` sculpts a standard seat and a recliner. The padding is inflated with a cloth simulation, which gives it real creases.
+2. `tools/hall/hall.py` builds the room around the same seat positions as `services/layout.py`. Blender's path tracer then works out how much light reaches each point: once for the house lights and once for the screen.
+3. `tools/hall/pack.py` compresses the result into `frontend/models/`.
+4. In the browser, each surface mixes the two stored lights. That is how the house lights dim and how the film lights the room without any slow real-time shadows.
+
+What stays live: the seat colour (from the database), folded or open cushions, the picture or trailer on the screen, the reflections, the lights and the camera. Seats are drawn with instanced meshes, so a full hall needs only a few draw calls. A raycaster finds the clicked seat. On a weak GPU the hall lowers its resolution.
+
+Halls of 10 × 12, 8 × 10 and 12 × 16 seats have their own models. Any other size stretches the nearest one and draws plain steps. To light another size properly, build the seats once and then the hall:
+
+```
+blender -b --factory-startup -P tools/hall/seat.py -- <textures> seat.blend
+blender -b --factory-startup -P tools/hall/hall.py -- seat.blend <textures> frontend/models hall size=9x14
+```
+
+Then add `[9, 14]` to `SIZES` in `frontend/js/hall/room.js`. `<textures>` is a folder with the ambientCG sets `Carpet012`, `Fabric030` and `Wood049` (1K JPG).
 
 ## Security
 
@@ -126,7 +144,7 @@ Seats are drawn with instanced meshes, so a full hall needs only a few draw call
 |---|---|
 | Stolen passwords | Argon2id hashes. Five login attempts per 15 minutes |
 | Session theft | Random 256-bit token, stored only as a hash, 12-hour life, `SameSite=Strict` |
-| A customer calling admin functions | Each admin service re-reads the role and theatre list from the database |
+| A customer calling owner functions, or an owner opening another theatre | Each owner service re-reads the role and theatre list from the database |
 | SQL injection | Parameterised queries |
 | Script injection | The `html` template escapes every value |
 | Changed prices | The browser never sends a price. Python calculates all amounts |

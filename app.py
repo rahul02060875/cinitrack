@@ -15,7 +15,8 @@ header[data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stStatu
 .stApp, body {background:#071613; overflow:hidden}
 .stMainBlockContainer {padding:0 !important; max-width:none !important}
 iframe[title*="cinetrack_ui"] {position:fixed !important; inset:0; width:100vw !important; height:100vh !important;
-  height:100dvh !important; border:0; z-index:10; opacity:1 !important}
+  height:100dvh !important; border:0; z-index:10}
+.stApp [data-testid="stElementContainer"] {opacity:1 !important; transition:none !important}  /* no fading during a refresh */
 </style>"""
 
 

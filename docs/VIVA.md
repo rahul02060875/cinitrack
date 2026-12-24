@@ -1,7 +1,7 @@
 # Viva questions and answers
 
 **1. What does the project do?**
-Customers find a film, explore a 3D hall, choose seats, pay and get a QR ticket. Theatre staff manage shows, prices, cancellations and reports.
+Customers find a film, explore a 3D hall, choose seats, pay and get a QR ticket. Theatre owners add booking records, manage shows and prices, and see the collection for each film.
 
 **2. Why Streamlit?**
 The assessment requires it, and it keeps routing, sessions and logic in Python. Its standard widgets cannot draw a 3D hall, so the customer portal is a custom Streamlit component.
@@ -17,6 +17,12 @@ The assessment fixes them. Everything else is in `booking_details`, linked by `b
 
 **6. How do you find the most booked movie?**
 `SELECT movie_name, SUM(ticket_count) ... GROUP BY movie_name ORDER BY tickets DESC`, then take the first row. It sums tickets. It does not count bookings.
+
+**6a. How is box-office collection worked out?**
+For online bookings it is the ticket price paid after any discount. For counter records it is the ticket count times the theatre's counter price, saved at the time of sale. Food, fees, tax and cancelled bookings are left out. `analytics.box_office` groups the `booking_sales` view by film.
+
+**6b. How does an owner see only their own theatre?**
+`theatre_admins` links users to theatres. Each query filters by the theatre ids that the database returns for that user, not by anything the browser sends.
 
 **7. How do you prevent double booking?**
 Three layers: a primary key on the seat hold, `BEGIN IMMEDIATE` transactions, and a unique index that allows one confirmed sale per seat and show. A test has 20 threads compete for one seat, and exactly one wins.
@@ -68,6 +74,9 @@ A raycaster sends a line from the camera through the mouse position. The first s
 
 **23. What is instancing?**
 Drawing many copies of one shape in a single GPU call. All the standard seats share one mesh, each with its own position and colour.
+
+**23a. How does the 3D hall look realistic and still run smoothly?**
+The slow part, following light as it bounces around the room, is done once in Blender. Each point of the model stores how much light it gets from the house lights and from the screen. The browser only mixes those two numbers. This is called baked lighting.
 
 **24. How does the best-seat feature work?**
 It lists every group of neighbouring free seats that fits the budget, scores each seat by its angles and distance, and picks the best group. If no row fits the group, it splits the group into two nearby blocks.

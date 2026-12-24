@@ -8,6 +8,8 @@ from services.errors import AccessDenied
 SECTIONS = {"Dashboard": dashboard, "Movies and Shows": programme, "Theatre and Screens": venues, "Bookings": bookings,
             "Payments and Refunds": payments, "Analytics": analytics}
 CSS = """<style>
+/* Again here: the theme asks for the font before the first visitor's page has made it available. */
+@font-face {font-family:"Anek Latin"; font-weight:100 800; src:url("component/components.cinetrack_ui.cinetrack_ui/vendor/fonts/anek-latin.woff2")}
 header[data-testid="stHeader"], footer {display:none}
 .stMainBlockContainer {padding-top:1.6rem; max-width:1280px}
 [data-testid="stMetric"] {background:#0f2a26; padding:16px 18px; border-radius:12px; border-top:2px solid #ffb52e}

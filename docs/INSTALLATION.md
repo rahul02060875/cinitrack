@@ -19,7 +19,7 @@
    Copy-Item .env.example .env
    notepad .env
    ```
-   Set `SUPERADMIN_EMAIL` and a long `SUPERADMIN_PASSWORD`. For a demonstration without Razorpay, set `RAZORPAY_KEY_ID=` (blank) and `ENABLE_PAYMENT_SIMULATOR=true`.
+   Set `SUPERADMIN_EMAIL` and a long `SUPERADMIN_PASSWORD`. For a demonstration without Razorpay, set `RAZORPAY_KEY_ID=` (blank) and `ENABLE_PAYMENT_SIMULATOR=true`. The `DEMO_` lines create one customer and one theatre owner. Choose your own passwords, and leave them out on a real site.
 3. Create the database.
    ```powershell
    .\.venv\Scripts\python manage.py init
@@ -50,7 +50,7 @@ The server accepts connections from this computer only. To test on your own netw
 | Problem | Fix |
 |---|---|
 | "Payments are not set up" at checkout | Add Razorpay test keys or enable the simulator in `.env`, then restart |
-| No Admin link after login | The account is a customer. Run `python manage.py create-admin` |
+| "Theatre owner" login is refused | The account is a customer. A Super Admin can make it an owner in **Theatre and Screens**. To add a Super Admin, run `python manage.py create-admin` |
 | You changed `SUPERADMIN_PASSWORD` and it has no effect | It is used only to create the first administrator. Change it in Profile |
-| 3D is slow | The hall lowers its quality on weak GPUs. The 2D plan always works |
+| 3D is slow | The hall lowers its resolution on weak GPUs. Check that hardware acceleration is on in the browser. The 2D plan always works |
 | Start again with an empty database | Stop the app, back up, delete `database/theatre.db*`, run `init` |

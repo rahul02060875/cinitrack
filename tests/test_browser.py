@@ -16,7 +16,7 @@ import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
 expect = playwright.expect
-expect.set_options(timeout=15000)          # a busy GPU can freeze the page for seconds
+expect.set_options(timeout=30000)          # a busy GPU can freeze the page for seconds
 pytestmark = pytest.mark.browser
 ROOT = Path(__file__).resolve().parent.parent
 FRAME = 'iframe[title*="cinetrack_ui"]'
@@ -31,7 +31,9 @@ def app(tmp_path_factory):
         port = s.getsockname()[1]
     env = {**os.environ, "DATABASE_PATH": str(folder / "theatre.db"), "APP_SECRET": "browser-test", "DEMO_DATA": "true",
            "ENABLE_PAYMENT_SIMULATOR": "true", "RAZORPAY_KEY_ID": "", "RAZORPAY_KEY_SECRET": "", "TMDB_ACCESS_TOKEN": "",
-           "SUPERADMIN_EMAIL": "admin@example.com", "SUPERADMIN_PASSWORD": "admin-pass-1"}
+           "SUPERADMIN_EMAIL": "admin@example.com", "SUPERADMIN_PASSWORD": "admin-pass-1",
+           "DEMO_CUSTOMER_EMAIL": "customer@example.com", "DEMO_CUSTOMER_PASSWORD": "customer-pass-1",
+           "DEMO_OWNER_EMAIL": "owner@example.com", "DEMO_OWNER_PASSWORD": "owner-pass-1"}
     subprocess.run([sys.executable, "manage.py", "init"], cwd=ROOT, env=env, check=True, capture_output=True)
     with open(folder / "log.txt", "w") as log:
         server = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "app.py", "--server.headless", "true",
@@ -63,7 +65,7 @@ class Visitor:
     def __init__(self, chrome, app, size, name):
         self.app, self.name, self.step = app, name, 0
         self.context = chrome.new_context(viewport=SIZES[size], has_touch=size == "mobile", accept_downloads=True)
-        self.context.set_default_timeout(15000)
+        self.context.set_default_timeout(30000)
         self.page = self.context.new_page()
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
@@ -165,10 +167,14 @@ def test_full_booking_in_3d(visit, app):
             break
         v.page.wait_for_timeout(100)
     assert held == [("F6",), ("F7",)]
+    expect(v.ui.locator(".mine li")).to_have_count(2)        # an older reply must not undo the second click
     v.shot("selected")
     v.ui.get_by_role("button", name="Sit here").click()
     expect(v.ui.locator("#where")).to_have_text("Sitting in F7")
     v.shot("seat-view", 2300)
+    assert v.js("window.cinetrackHall.up") is False                           # sitting down dims the house lights
+    v.ui.get_by_role("button", name="House lights").click()
+    v.until("window.cinetrackHall.house > .95", "the house lights did not come up")
     v.ui.get_by_role("button", name="Walk").click()
     expect(v.ui.locator("#where")).to_have_text("Walking around")
     v.hall_ready()
@@ -241,7 +247,7 @@ def test_login_errors_filters_and_history(visit):
     v.ui.locator("#nav").get_by_role("button", name="Log in").click()
     v.ui.get_by_label("Email").fill("nobody@example.com")
     v.ui.locator("#a-password").fill("wrong-password")
-    v.ui.locator(".glass").get_by_role("button", name="Log in").click()
+    v.ui.locator(".desk").get_by_role("button", name="Log in").click()
     expect(v.ui.locator(".form-error")).to_have_text("Email or password is incorrect.")
     assert v.ui.get_by_label("Email").input_value() == "nobody@example.com"
     v.ui.get_by_role("button", name="Show password").click()
@@ -250,7 +256,7 @@ def test_login_errors_filters_and_history(visit):
     v.ui.locator("#nav").get_by_role("button", name="Movies").click()
     v.ui.get_by_role("heading", name="Movies").wait_for()
     v.ui.get_by_label("Language").select_option("Kannada")
-    expect(v.ui.locator("#results .card")).to_have_count(2)
+    expect(v.ui.locator("#results .card")).to_have_count(6)
     v.shot("movies")
     v.ui.locator("#nav").get_by_role("button", name="Theatres").click()
     expect(v.ui.locator(".hall")).to_have_count(3)
@@ -259,7 +265,7 @@ def test_login_errors_filters_and_history(visit):
     expect(v.ui.locator(".hall")).to_have_count(1)
     v.ui.locator("#city").select_option("Chennai")
     v.ui.locator("#t-search").fill("")
-    v.ui.get_by_role("heading", name="CineTrack Sample: T. Nagar").wait_for()
+    v.ui.get_by_role("heading", name="CineTrack T. Nagar").wait_for()
     v.page.go_back()
     v.ui.get_by_role("heading", name="Movies", exact=True).wait_for()
 
@@ -278,7 +284,7 @@ def test_pages_fit_the_screen(visit, app, size):
         v.ui.get_by_role("button", name="2D plan").click()
         v.shot("plan")
     v.open().ui.locator("#nav [data-nav=login]").click()
-    v.ui.locator(".glass").wait_for()
+    v.ui.locator(".desk").wait_for()
     v.shot("login", 1200)
 
 
@@ -289,7 +295,7 @@ def test_admin_console(visit, app):
     v.ui.locator("#nav").get_by_role("button", name="Log in").click()
     v.ui.get_by_label("Email").fill("admin@example.com")
     v.ui.locator("#a-password").fill("admin-pass-1")
-    v.ui.locator(".glass").get_by_role("button", name="Log in").click()
+    v.ui.locator(".desk").get_by_role("button", name="Log in").click()
     v.ui.locator("#nav").get_by_role("button", name="Admin").click()
     page = v.page
     page.get_by_text("Total tickets sold").wait_for()
@@ -299,8 +305,11 @@ def test_admin_console(visit, app):
 
     section("Bookings")
     page.get_by_label("Customer name").fill("Counter Customer")
-    page.get_by_label("Movie name").fill("Counter Film")
-    page.get_by_label("Tickets", exact=True).fill("7")
+    movie = page.get_by_label("Movie name")                                   # pick a film, or type one that is not listed
+    movie.click()
+    movie.fill("Counter Film")
+    movie.press("Enter")
+    page.get_by_label("Ticket count", exact=True).fill("7")
     page.get_by_role("button", name="Add record").click()
     page.get_by_text(re.compile(r"Booking record \d+ added")).wait_for()
     assert rows(app, "SELECT movie_name, ticket_count FROM bookings WHERE customer_name='Counter Customer'") == [("Counter Film", 7)]
@@ -312,3 +321,41 @@ def test_admin_console(visit, app):
         page.wait_for_timeout(400)
         assert page.locator("[data-testid=stException]").count() == 0, name
         v.shot(name.split()[0].lower())
+
+
+def test_theatre_owner(visit, app):
+    """An owner logs in on their own tab and sees only their theatre: records, tickets, top film and box office."""
+    v = visit(name="owner").open()
+    v.ui.locator("#nav").get_by_role("button", name="Log in").click()
+
+    def log_in(email, password):
+        v.ui.get_by_role("tab", name="Theatre owner").click()
+        v.ui.get_by_label("Email").fill(email)
+        v.ui.locator("#a-password").fill(password)
+        v.ui.locator(".desk").get_by_role("button", name="Log in").click()
+
+    log_in("customer@example.com", "customer-pass-1")                         # a customer is not let in here
+    expect(v.ui.locator(".form-error")).to_contain_text("This is a customer account")
+    log_in("owner@example.com", "owner-pass-1")
+    page = v.page
+    page.get_by_text("Box-office collection by movie").wait_for()
+    expect(page.get_by_text("CineTrack Indiranagar").first).to_be_visible()
+
+    page.get_by_role("radio", name="Bookings", exact=True).or_(page.get_by_role("button", name="Bookings", exact=True)).first.click()
+    page.get_by_label("Customer name").fill("Walk-in Guest")
+    movie = page.get_by_label("Movie name")
+    movie.click()
+    movie.fill("Kaatera")
+    movie.press("Enter")
+    page.get_by_label("Ticket count", exact=True).fill("3")
+    page.get_by_role("button", name="Add record").click()
+    page.get_by_text(re.compile(r"Booking record \d+ added")).wait_for()
+    assert rows(app, """SELECT b.movie_name, b.ticket_count, t.name FROM bookings b JOIN counter_sales c USING (booking_id)
+        JOIN theatres t USING (theatre_id) WHERE b.customer_name = 'Walk-in Guest'""") == [("Kaatera", 3, "CineTrack Indiranagar")]
+    page.get_by_role("radio", name="Dashboard", exact=True).or_(page.get_by_role("button", name="Dashboard", exact=True)).first.click()
+    page.get_by_text("Total tickets sold").wait_for()
+    expect(page.locator("[data-testid=stMetric]").first).to_contain_text("3")
+    v.shot("owner")
+    page.reload()                                                             # still logged in after a refresh
+    v.ui.locator("#nav .bar").or_(page.get_by_text("Total tickets sold")).first.wait_for(state="attached")
+    assert any(c["name"] == "cinetrack_session" for c in v.context.cookies())

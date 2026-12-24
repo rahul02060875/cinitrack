@@ -75,7 +75,7 @@ async function open3d() {
       room: props.data.room, seats, calm, backdrop: props.data.show.backdrop || props.data.show.poster, crop: props.data.show.art?.b, trailer: props.data.show.trailer_key,
       onPick: s => toggle(s.id),
       onHover: (s, x, y) => { const tip = $('#tip'); if (!tip) return; tip.hidden = !s; if (s) { tip.innerHTML = html`<b>${s.label}</b> ${s.category}<span>${s.price ? money(s.price) : ''} · ${LABEL[s.status]}</span><span>View ${s.score}/100</span>`; tip.style.transform = `translate(${Math.min(innerWidth - 170, x + 16)}px, ${Math.max(70, y - 60)}px)`; } },
-      onMode: (mode, s) => { document.body.dataset.hall = mode; $('#where').textContent = mode === 'seat' ? `Sitting in ${s.label}` : mode === 'walk' ? 'Walking around' : ''; $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode && view === '3d')); },
+      onMode: (mode, s) => { document.body.dataset.hall = mode; $('#where').textContent = mode === 'seat' ? `Sitting in ${s.label}` : mode === 'walk' ? 'Walking around' : ''; $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === (view === '2d' ? 'plan' : mode))); },
       onLights: up => $('[data-act="lights"]')?.setAttribute('aria-pressed', up),
       onReel: state => {
         const b = $('[data-act="reel"]'); if (!b) return;
