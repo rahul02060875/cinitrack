@@ -5,7 +5,7 @@ Final run: 24 December 2026, on the committed code.
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
 | Backend | 73 | 0 | about 30 s |
-| Browser (Google Chrome) | 7 | 0 | about 3 min, in two parallel groups |
+| Browser (Google Chrome) | 8 | 0 | about 3 min, in two parallel groups |
 
 **Environment:** Windows 11, Python 3.13, Streamlit 1.69.0, Intel Core i7-1255U with Iris Xe graphics.
 
@@ -51,6 +51,7 @@ These start the real app and use it as a visitor would.
 | Full booking in 3D | Film, showtime, sign-up, two seats clicked on the 3D canvas, view from the seat, house lights, walk, food, offer code, declined payment, successful payment, PDF download, page reload, cancellation request |
 | Two customers | A seat held by one customer is blocked for the other, and becomes free again when released |
 | Login, filters and history | Wrong password message, film filters, browser Back button |
+| Pages scroll by hand | Real mouse wheel and Page Down on four pages, and a finger swipe at phone size |
 | Pages fit the screen (desktop, 1440 × 900) | No page scrolls sideways |
 | Pages fit the screen (mobile, 390 × 844) | No page scrolls sideways |
 | Admin console | Add a booking record, then open all six sections |
@@ -71,6 +72,7 @@ Each test also fails if the page raises a JavaScript error.
 | The admin test expected booking number 1 | The test accepts any number |
 | The full booking test failed twice, at different steps, when two Chrome groups ran together | See below |
 | A second seat clicked quickly turned green again for a moment, although it was held | An older reply from the server no longer replaces a newer click |
+| Nobody could scroll the customer site by hand, although every test passed | Streamlit marks the component's frame as not scrollable, and the tests had scrolled by script. The page now turns scrolling on, and a test uses real input |
 | The trailer on the cinema screen started only sometimes | The page repeats its first message until the YouTube player answers |
 | The page dimmed while Streamlit refreshed in the background | The fade is switched off for the customer site |
 

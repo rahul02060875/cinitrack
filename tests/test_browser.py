@@ -270,6 +270,28 @@ def test_login_errors_filters_and_history(visit):
     v.ui.get_by_role("heading", name="Movies", exact=True).wait_for()
 
 
+def test_pages_scroll_by_hand(visit, app):
+    """Real wheel, keyboard and finger input. Scripts can scroll a frame that people cannot, so scrollTo proves nothing."""
+    film = rows(app, "SELECT movie_id FROM shows LIMIT 1")[0][0]
+    v = visit(name="wheel").open()
+    v.page.keyboard.press("PageDown")                       # without clicking the page first
+    v.until("scrollY > 200", "Page Down did not scroll the home page")
+    for query in ("", "?page=movies", f"?page=movie&id={film}", "?page=theatres"):
+        v.open(query)
+        v.page.mouse.move(700, 500)
+        v.page.mouse.wheel(0, 600)
+        v.until("scrollY > 200", f"the mouse wheel did not scroll {query or 'the home page'}")
+
+    phone = visit("mobile", name="swipe").open("?page=movies")
+    touch = phone.context.new_cdp_session(phone.page)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 190, "y": 650}]})
+    for y in range(620, 220, -30):
+        touch.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 190, "y": y}]})
+        phone.page.wait_for_timeout(16)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    phone.until("scrollY > 200", "a finger swipe did not scroll the page")
+
+
 @pytest.mark.parametrize("size", ["desktop", "mobile"])
 def test_pages_fit_the_screen(visit, app, size):
     v = visit(size, name=f"fit-{size}")

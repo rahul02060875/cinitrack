@@ -30,6 +30,9 @@ export const unanswered = action => [waiting, ...queue].some(e => e?.action === 
 
 export function connect(onRender, onBusy) {
   listener = onRender; busy = onBusy;
+  // Streamlit marks the frame scrolling="no", which blocks the wheel, touch and keys. This page is the whole site, so it must scroll.
+  window.frameElement?.setAttribute('scrolling', 'auto');
+  window.focus();                                          // so Page Down and Space work without a click first
   window.addEventListener('message', ({ data, source }) => {
     if (source !== window.parent || data?.type !== 'streamlit:render') return;
     const props = data.args.props;
