@@ -1,9 +1,11 @@
 """Every test gets its own temporary database and the local payment simulator."""
+import shutil
 import sys
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from argon2 import PasswordHasher
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -15,16 +17,28 @@ PASSWORD = "correct-horse-9"
 PRICES = {"Silver": 10000, "Gold": 20000, "Premium": 35000, "Accessible": 10000}
 
 
+@pytest.fixture(scope="session")
+def empty_database(tmp_path_factory):
+    """Run the real migrations once; each test starts from a copy."""
+    path, original = tmp_path_factory.mktemp("template") / "theatre.db", config.DATABASE_PATH
+    config.DATABASE_PATH = path
+    database.migrate()
+    seed.seed_reference()
+    config.DATABASE_PATH = original
+    return path
+
+
 @pytest.fixture(autouse=True)
-def fresh_database(tmp_path, monkeypatch):
+def fresh_database(tmp_path, monkeypatch, empty_database):
+    shutil.copy(empty_database, tmp_path / "theatre.db")
     monkeypatch.setattr(config, "DATABASE_PATH", tmp_path / "theatre.db")
+    # Still Argon2id, but cheap: the tests create hundreds of accounts.
+    monkeypatch.setattr(auth, "_hasher", PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1))
     monkeypatch.setenv("APP_SECRET", "test-secret")
     for name in ("RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "TMDB_ACCESS_TOKEN", "SMTP_HOST"):
         monkeypatch.setattr(config, name, "")
     monkeypatch.setattr(config, "ENABLE_PAYMENT_SIMULATOR", True)
     monkeypatch.setattr(config, "RAZORPAY_WEBHOOK_SECRET", "hook-secret")
-    database.migrate()
-    seed.seed_reference()
 
 
 @pytest.fixture
